@@ -1,6 +1,6 @@
 # MemGoCached
 
-基于 **Flutter + Fluent UI** 纯 Dart 全栈重构的 **Memcached 教学管理工具**（原 Go + MyGo 版本已归档至 `legacy-go/`）。
+基于 **Flutter + Fluent UI** 纯 Dart 实现的 **Memcached 教学管理工具**。
 
 ## 核心特性
 

@@ -1,0 +1,81 @@
+# ============================================================
+# 操作系统与临时文件
+# ============================================================
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+*.log
+*.swp
+*.swo
+*~
+
+# ============================================================
+# IDE 与编辑器配置
+# ============================================================
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.atom/
+.history/
+.svn/
+
+# ============================================================
+# 敏感信息与本地运行配置（防隐私泄漏兜底）
+# ============================================================
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+connections.json
+
+# ============================================================
+# Flutter / Dart / Pub 产物与缓存
+# ============================================================
+**/doc/api/
+**/ios/Flutter/.last_build_id
+**/Flutter/ephemeral/
+**/flutter/ephemeral/
+**/Pods/
+**/xcuserdata/
+**/dgph
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+.build/
+.buildlog/
+.swiftpm/
+.widget_preview/
+migrate_working_dir/
+/build/
+/coverage/
+
+# 符号表与混淆映射
+app.*.symbols
+app.*.map.json
+
+# Android 构建产物
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# ============================================================
+# Go (legacy-go) 与桌面端二进制构建产物
+# ============================================================
+legacy-go/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.app/
+*.dmg
+*.msix
+*.class
+*.pyc

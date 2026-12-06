@@ -1,16 +1,17 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:metro_ui/metro_ui.dart';
 
 import '../state/app_controller.dart';
-import '../theme/fluent_app_theme.dart';
+import '../theme/metro_app_theme.dart';
 import 'dialogs/connection_manager_dialog.dart';
 import 'views/cli_view.dart';
 import 'views/data_view.dart';
 import 'views/monitor_view.dart';
 import 'views/slab_view.dart';
-import 'widgets/meta_badge.dart';
+import 'widgets/app_logo.dart';
 import 'widgets/smooth_widgets.dart';
 
-/// 主窗口壳层：Fluent UI 固定展开 NavigationView + 局部刷新 + 视图状态保活与平滑切页。
+/// 主窗口壳层：经典 Windows 8 Modern UI 极简顶栏 + 大号排版式 Pivot 导航 + 留白工作区。
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.controller});
 
@@ -21,7 +22,6 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  // 懒加载并保活已访问过的页面，切回 Tab 零重建、不丢失搜索与滚动状态
   final Map<AppSection, Widget> _mountedSections = {};
 
   Widget _getOrCreateSection(AppSection section) {
@@ -43,65 +43,149 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
 
-    return Column(
-      children: [
-        Expanded(
-          child: ListenableBuilder(
+    return Scaffold(
+      backgroundColor: MetroAppTheme.canvas,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. 极简顶部连接工具条
+          Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            color: MetroAppTheme.surface,
+            child: _TopBar(controller: controller),
+          ),
+          // 2. Windows 8 标志性大号排版式 Pivot 导航（去侧栏、去边框）
+          ListenableBuilder(
             listenable: controller.navListenable,
             builder: (context, _) {
               final activeSection = controller.activeSection;
               _getOrCreateSection(activeSection);
 
-              return NavigationView(
-                titleBar: Container(
-                  height: 52,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  color: FluentAppTheme.surfaceShell,
-                  child: _TopBar(controller: controller),
-                ),
-                pane: NavigationPane(
-                  selected: activeSection.index,
-                  onChanged: (idx) =>
-                      controller.setSection(AppSection.values[idx]),
-                  displayMode: PaneDisplayMode.expanded,
-                  toggleable: false,
-                  size: const NavigationPaneSize(openWidth: 196),
-                  items: AppSection.values
-                      .map(
-                        (s) => PaneItem(
-                          icon: Icon(s.icon, size: 16),
-                          title: Text(s.label),
-                          body: const SizedBox.shrink(),
-                        ),
-                      )
-                      .toList(),
-                ),
-                paneBodyBuilder: (_, _) {
-                  return Container(
-                    decoration: const BoxDecoration(
-                      color: FluentAppTheme.surfacePrimary,
-                      border: Border(
-                        top: BorderSide(color: FluentAppTheme.borderSubtle),
-                        left: BorderSide(color: FluentAppTheme.borderSubtle),
+              return Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _MetroPivotBar(
+                      activeSection: activeSection,
+                      onSelect: controller.setSection,
+                    ),
+                    Expanded(
+                      child: _KeepAliveSectionViewport(
+                        activeSection: activeSection,
+                        mountedSections: _mountedSections,
                       ),
                     ),
-                    child: _KeepAliveSectionViewport(
-                      activeSection: activeSection,
-                      mountedSections: _mountedSections,
-                    ),
-                  );
-                },
+                  ],
+                ),
               );
             },
           ),
-        ),
-        _StatusBar(controller: controller),
-      ],
+          // 3. 底部简洁状态条
+          _StatusBar(controller: controller),
+        ],
+      ),
     );
   }
 }
 
-/// 保持已访问视图存活，并在切换 Tab 时播放轻量的 Fluent 入场动效（160ms 淡入 + 轻微上滑）。
+/// Windows 8 经典排版式 Pivot 导航栏：大字轻体、高留白、仅以主色下划线标识当前页签。
+class _MetroPivotBar extends StatelessWidget {
+  const _MetroPivotBar({
+    required this.activeSection,
+    required this.onSelect,
+  });
+
+  final AppSection activeSection;
+  final ValueChanged<AppSection> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
+      decoration: const BoxDecoration(
+        color: MetroAppTheme.canvas,
+        border: Border(
+          bottom: BorderSide(color: MetroAppTheme.borderSubtle),
+        ),
+      ),
+      child: Row(
+        children: [
+          for (final section in AppSection.values) ...[
+            _PivotTab(
+              label: section.label,
+              selected: section == activeSection,
+              onTap: () => onSelect(section),
+            ),
+            const SizedBox(width: 28),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PivotTab extends StatefulWidget {
+  const _PivotTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_PivotTab> createState() => _PivotTabState();
+}
+
+class _PivotTabState extends State<_PivotTab> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.selected
+        ? MetroAppTheme.textPrimary
+        : _hovered
+            ? MetroAppTheme.textSecondary
+            : MetroAppTheme.textMuted;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.label,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w300,
+                color: color,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 10),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 3,
+              width: widget.selected ? 36 : 0,
+              color: MetroAppTheme.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 保持已访问视图存活，并在切换页签时播放 Windows 8 经典横向入场动效。
 class _KeepAliveSectionViewport extends StatefulWidget {
   const _KeepAliveSectionViewport({
     required this.activeSection,
@@ -119,38 +203,46 @@ class _KeepAliveSectionViewport extends StatefulWidget {
 class _KeepAliveSectionViewportState extends State<_KeepAliveSectionViewport>
     with SingleTickerProviderStateMixin {
   late final AnimationController _enterCtrl;
+  late final CurvedAnimation _curved;
   late final Animation<double> _fadeAnim;
-  late final Animation<Offset> _slideAnim;
+  Animation<Offset> _slideAnim = const AlwaysStoppedAnimation(Offset.zero);
 
   @override
   void initState() {
     super.initState();
     _enterCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 160),
+      duration: const Duration(milliseconds: 200),
       value: 1.0,
     );
-    final curved = CurvedAnimation(
+    _curved = CurvedAnimation(
       parent: _enterCtrl,
-      curve: Curves.easeOutCubic,
+      curve: const Cubic(0.1, 0.9, 0.2, 1.0),
     );
-    _fadeAnim = Tween<double>(begin: 0.92, end: 1.0).animate(curved);
+    _fadeAnim = Tween<double>(begin: 0.88, end: 1.0).animate(_curved);
     _slideAnim = Tween<Offset>(
-      begin: const Offset(0, 0.012),
+      begin: const Offset(0.025, 0),
       end: Offset.zero,
-    ).animate(curved);
+    ).animate(_curved);
   }
 
   @override
   void didUpdateWidget(covariant _KeepAliveSectionViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.activeSection != widget.activeSection) {
+      final movingRight =
+          widget.activeSection.index > oldWidget.activeSection.index;
+      _slideAnim = Tween<Offset>(
+        begin: Offset(movingRight ? 0.025 : -0.025, 0),
+        end: Offset.zero,
+      ).animate(_curved);
       _enterCtrl.forward(from: 0.0);
     }
   }
 
   @override
   void dispose() {
+    _curved.dispose();
     _enterCtrl.dispose();
     super.dispose();
   }
@@ -174,13 +266,11 @@ class _KeepAliveSectionViewportState extends State<_KeepAliveSectionViewport>
   }
 }
 
-/// 顶部栏：仅监听连接状态通道，避免高频监控或列表勾选触发顶栏重建。
+/// 顶部连接工具条：精简干净，只保留核心连接切换与自动刷新。
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.controller});
 
   final AppController controller;
-
-  static const double _controlHeight = 32;
 
   @override
   Widget build(BuildContext context) {
@@ -190,20 +280,15 @@ class _TopBar extends StatelessWidget {
         final active = controller.activeConnection;
 
         return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Icon(
-              FluentIcons.server,
-              size: 16,
-              color: FluentAppTheme.textPrimary,
-            ),
+            const AppLogo(size: 22),
             const SizedBox(width: 8),
             const Text(
               'MemGoCached',
               style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: FluentAppTheme.textPrimary,
+                fontWeight: FontWeight.w600,
+                color: MetroAppTheme.textPrimary,
               ),
             ),
             const SizedBox(width: 24),
@@ -213,127 +298,95 @@ class _TopBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             SizedBox(
-              height: _controlHeight,
-              child: DropDownButton(
-                title: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  child: Text(
-                    '${active.name} (${active.addr})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
-                  ),
+              width: 230,
+              child: MetroComboBox<String>(
+                value: active.id,
+                style: const MetroComboBoxStyle(
+                  minimumHeight: 30,
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 ),
                 items: controller.connections
                     .map(
-                      (c) => MenuFlyoutItem(
-                        leading: Icon(
-                          c.id == active.id
-                              ? FluentIcons.check_mark
-                              : FluentIcons.server,
-                          size: 13,
+                      (c) => MetroComboBoxItem<String>(
+                        value: c.id,
+                        child: Text(
+                          '${c.name} (${c.addr})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
                         ),
-                        text: Text('${c.name} (${c.addr})'),
-                        onPressed: () =>
-                            controller.selectConnection(c.id, autoConnect: true),
                       ),
                     )
                     .toList(),
+                onChanged: (id) {
+                  if (id != null) {
+                    controller.selectConnection(id, autoConnect: true);
+                  }
+                },
               ),
             ),
             const SizedBox(width: 8),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: controller.connected
-                  ? Button(
-                      key: const ValueKey('btn_disconnect'),
-                      style: const ButtonStyle(
-                        padding: WidgetStatePropertyAll(
-                          EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      ),
-                      onPressed: controller.disconnect,
-                      child: const SizedBox(
-                        height: 30,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(FluentIcons.plug_disconnected, size: 13),
-                            SizedBox(width: 6),
-                            Text('断开'),
-                          ],
-                        ),
-                      ),
-                    )
-                  : FilledButton(
-                      key: ValueKey('btn_connect_${controller.connecting}'),
-                      style: const ButtonStyle(
-                        padding: WidgetStatePropertyAll(
-                          EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      ),
-                      onPressed:
-                          controller.connecting ? null : controller.connectActive,
-                      child: SizedBox(
-                        height: 30,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (controller.connecting)
-                              const SizedBox(
-                                width: 13,
-                                height: 13,
-                                child: ProgressRing(strokeWidth: 2),
-                              )
-                            else
-                              const Icon(FluentIcons.plug_connected, size: 13),
-                            const SizedBox(width: 6),
-                            Text(controller.connecting ? '连接中...' : '连接'),
-                          ],
-                        ),
+            controller.connected
+                ? MetroButton(
+                    style: MetroAppTheme.compactButtonStyle().copyWith(
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
                       ),
                     ),
-            ),
+                    onPressed: controller.disconnect,
+                    child: const Text('断开', style: TextStyle(fontSize: 12)),
+                  )
+                : MetroButton.accent(
+                    style: MetroAppTheme.compactButtonStyle(
+                      backgroundColor: MetroAppTheme.primary,
+                      foregroundColor: Colors.white,
+                    ).copyWith(
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                    ),
+                    onPressed: controller.connecting
+                        ? null
+                        : controller.connectActive,
+                    child: Text(
+                      controller.connecting ? '连接中...' : '连接',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
             const SizedBox(width: 6),
-            Tooltip(
+            MetroTooltip(
               message: '管理连接',
-              child: Button(
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(EdgeInsets.zero),
+              child: MetroIconButton(
+                semanticLabel: '管理连接',
+                style: const MetroButtonStyle(
+                  minimumSize: Size.square(30),
+                  padding: EdgeInsets.all(4),
                 ),
-                onPressed: () => showDialog<void>(
+                icon: const Icon(Icons.settings_sharp, size: 15),
+                onPressed: () => showMetroDialog<void>(
                   context: context,
+                  barrierDismissible: true,
+                  barrierLabel: '关闭连接管理',
                   builder: (_) =>
                       ConnectionManagerDialog(controller: controller),
-                ),
-                child: const SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: Center(
-                    child: Icon(FluentIcons.settings, size: 14),
-                  ),
                 ),
               ),
             ),
             const Spacer(),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              transitionBuilder: buildSmoothTransition,
-              child: controller.connected && controller.serverVersion.isNotEmpty
-                  ? MetaBadge(
-                      key: ValueKey(
-                        '${controller.serverVersion}_${controller.latency.inMilliseconds}',
-                      ),
-                      icon: FluentIcons.completed,
-                      label:
-                          '版本 ${controller.serverVersion} · 延迟 ${controller.latency.inMilliseconds}ms',
-                      mono: true,
-                    )
-                  : const SizedBox.shrink(key: ValueKey('badge_empty')),
-            ),
-            const SizedBox(width: 8),
+            if (controller.connected && controller.serverVersion.isNotEmpty) ...[
+              Text(
+                'v${controller.serverVersion} · ${controller.latency.inMilliseconds}ms',
+                style: MetroAppTheme.monoStyle(
+                  fontSize: 12,
+                  color: MetroAppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 14),
+            ],
             _AutoRefreshControl(controller: controller),
           ],
         );
@@ -342,7 +395,6 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-/// 窗口顶部栏最右侧的自动刷新频率切换按钮（仅监听数据刷新间隔与连接状态）。
 class _AutoRefreshControl extends StatelessWidget {
   const _AutoRefreshControl({required this.controller});
 
@@ -373,43 +425,44 @@ class _AutoRefreshControl extends StatelessWidget {
         final isActive = sec > 0;
 
         return SizedBox(
-          height: _TopBar._controlHeight,
-          child: DropDownButton(
-            style: ButtonStyle(
-              padding: const WidgetStatePropertyAll(
-                EdgeInsets.symmetric(horizontal: 10),
-              ),
-              foregroundColor: WidgetStatePropertyAll(
-                isActive
-                    ? FluentAppTheme.accentColor
-                    : FluentAppTheme.textPrimary,
-              ),
+          width: 136,
+          child: MetroComboBox<int>(
+            value: sec,
+            style: MetroComboBoxStyle(
+              minimumHeight: 30,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              backgroundColor: isActive
+                  ? const WidgetStatePropertyAll(MetroAppTheme.canvas)
+                  : null,
+              borderColor: isActive
+                  ? const WidgetStatePropertyAll(MetroAppTheme.primary)
+                  : null,
             ),
-            leading: Icon(
-              FluentIcons.sync,
-              size: 13,
-              color: isActive
-                  ? FluentAppTheme.accentColor
-                  : FluentAppTheme.textSecondary,
-            ),
-            title: Text(
-              _label(sec),
-              style: const TextStyle(fontSize: 12),
+            selectedItemBuilder: (context, item) => Text(
+              _label(item.value),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+                color: isActive
+                    ? MetroAppTheme.primary
+                    : MetroAppTheme.textPrimary,
+              ),
             ),
             items: _refreshIntervals
                 .map(
-                  (opt) => MenuFlyoutItem(
-                    leading: Icon(
-                      sec == opt.$1
-                          ? FluentIcons.check_mark
-                          : FluentIcons.clock,
-                      size: 12,
-                    ),
-                    text: Text(opt.$2),
-                    onPressed: () => controller.setDataRefreshInterval(opt.$1),
+                  (opt) => MetroComboBoxItem<int>(
+                    value: opt.$1,
+                    child: Text(opt.$2, style: const TextStyle(fontSize: 12)),
                   ),
                 )
                 .toList(),
+            onChanged: (val) {
+              if (val != null) {
+                controller.setDataRefreshInterval(val);
+              }
+            },
           ),
         );
       },
@@ -417,7 +470,7 @@ class _AutoRefreshControl extends StatelessWidget {
   }
 }
 
-/// 底部状态栏：仅监听状态文案通道，带轻量交叉淡入过渡。
+/// 底部简洁纯色状态栏。
 class _StatusBar extends StatelessWidget {
   const _StatusBar({required this.controller});
 
@@ -426,52 +479,32 @@ class _StatusBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller.statusListenable,
+      listenable: Listenable.merge([
+        controller.statusListenable,
+        controller.connectionListenable,
+      ]),
       builder: (context, _) {
-        return Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: const BoxDecoration(
-            color: FluentAppTheme.surfaceShell,
-            border: Border(
-              top: BorderSide(color: FluentAppTheme.borderSubtle),
-            ),
-          ),
+        final barColor = controller.statusIsError
+            ? MetroAppTheme.statusError
+            : controller.connected
+                ? MetroAppTheme.primary
+                : MetroAppTheme.slate;
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          color: barColor,
           child: Row(
             children: [
-              Icon(
-                controller.statusIsError
-                    ? FluentIcons.error_badge
-                    : FluentIcons.info,
-                size: 13,
-                color: controller.statusIsError
-                    ? FluentAppTheme.statusError
-                    : FluentAppTheme.textSecondary,
-              ),
-              const SizedBox(width: 8),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  layoutBuilder: (currentChild, previousChildren) => Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      ...previousChildren,
-                      ?currentChild,
-                    ],
-                  ),
-                  child: Text(
-                    controller.statusMessage,
-                    key: ValueKey(
-                      '${controller.statusIsError}_${controller.statusMessage}',
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: controller.statusIsError
-                          ? FluentAppTheme.statusError
-                          : FluentAppTheme.textSecondary,
-                    ),
+                child: Text(
+                  controller.statusMessage,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: Colors.white,
                   ),
                 ),
               ),

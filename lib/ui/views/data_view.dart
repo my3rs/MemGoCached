@@ -1,16 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:metro_ui/metro_ui.dart';
 
 import '../../core/memcached/models.dart';
 import '../../core/openstack/openstack_key_classifier.dart';
 import '../../state/app_controller.dart';
-import '../../theme/fluent_app_theme.dart';
+import '../../theme/metro_app_theme.dart';
+import '../dialogs/connection_manager_dialog.dart';
 import '../dialogs/create_key_dialog.dart';
 import '../widgets/json_highlight.dart';
-import '../widgets/meta_badge.dart';
 import '../widgets/smooth_widgets.dart';
 
 enum _KeySourceFilter {
@@ -23,7 +24,7 @@ enum _KeySourceFilter {
   final String label;
 }
 
-/// 数据管理 (KV) 视图：局部刷新、分类与过滤缓存、异步 JSON 解码、骨架屏与平滑动效。
+/// 数据管理 (KV) 视图：Windows 8 Modern UI 彩色磁贴卡片列表 + 彩色元数据磁贴详情工作区。
 class DataView extends StatefulWidget {
   const DataView({super.key, required this.controller});
 
@@ -40,7 +41,6 @@ class _DataViewState extends State<DataView> {
   final _flagsCtrl = TextEditingController(text: '0');
   final _ttlCtrl = TextEditingController(text: '0');
   final _deltaCtrl = TextEditingController(text: '1');
-  final _contextMenuCtrl = FlyoutController();
 
   // 搜索防抖与筛选结果缓存
   Timer? _searchDebounce;
@@ -100,7 +100,6 @@ class _DataViewState extends State<DataView> {
     _flagsCtrl.dispose();
     _ttlCtrl.dispose();
     _deltaCtrl.dispose();
-    _contextMenuCtrl.dispose();
     super.dispose();
   }
 
@@ -110,11 +109,9 @@ class _DataViewState extends State<DataView> {
     setState(() {});
   }
 
-  /// 响应 controller 的 loadingItem / selectedItem 变化，避免在 build() 中执行重计算与副作用。
   void _syncDetailState() {
     final ctrl = widget.controller;
 
-    // 远程慢请求超过 90ms 才展示详情骨架屏，本地毫秒级响应零闪烁
     if (ctrl.loadingItem) {
       if (!_showDetailSkeleton && _skeletonDelayTimer == null) {
         _skeletonDelayTimer = Timer(const Duration(milliseconds: 90), () {
@@ -166,7 +163,6 @@ class _DataViewState extends State<DataView> {
 
   Future<void> _decodeSelectedItem(MemcachedItem item) async {
     final seq = ++_decodeSeq;
-    // 大于 12KB 时标记解析中，小文本同步毫秒级完成
     final isLarge = item.value.length >= 12 * 1024;
     if (isLarge && mounted) {
       setState(() => _decodingValue = true);
@@ -184,7 +180,6 @@ class _DataViewState extends State<DataView> {
     setState(() {});
   }
 
-  /// 带缓存的 Key 列表过滤与 OpenStack 分类查找，消除每次 build 的全量正则匹配。
   List<KeyMeta> _resolveFilteredKeys(AppController ctrl) {
     if (_cachedKeysRevision != ctrl.keysRevision) {
       _cachedKeysRevision = ctrl.keysRevision;
@@ -249,10 +244,8 @@ class _DataViewState extends State<DataView> {
     } else {
       final currentJson = _jsonCtrl.text;
       if (currentJson == _lastFormattedJson) {
-        // 未修改过内容时，完整还原为原始纯文本
         _valueCtrl.text = _lastRawText;
       } else {
-        // 已编辑过 JSON 时，压缩为紧凑纯文本；若语法不合法则保留原文避免丢内容
         try {
           _valueCtrl.text = jsonEncode(jsonDecode(currentJson));
         } catch (_) {
@@ -312,22 +305,26 @@ class _DataViewState extends State<DataView> {
   }
 
   Future<void> _confirmFlushAll() async {
-    final ok = await showDialog<bool>(
+    final ok = await showMetroDialog<bool>(
       context: context,
-      builder: (ctx) => ContentDialog(
+      barrierDismissible: true,
+      barrierLabel: '取消清空',
+      builder: (ctx) => MetroDialog(
+        backgroundColor: MetroAppTheme.surface,
+        borderColor: MetroColors.crimson,
         title: const Text('确认清空全部缓存？'),
         content: const Text(
           '此操作将向服务端发送清空指令（flush_all），当前实例中的所有缓存数据都会立即失效。',
         ),
         actions: [
-          Button(
+          MetroButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('取消'),
           ),
-          FilledButton(
-            style: ButtonStyle(
-              backgroundColor:
-                  WidgetStatePropertyAll(FluentAppTheme.statusError),
+          MetroButton.accent(
+            style: MetroAppTheme.compactButtonStyle(
+              backgroundColor: MetroColors.crimson,
+              foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('确认清空'),
@@ -343,9 +340,13 @@ class _DataViewState extends State<DataView> {
   Future<void> _confirmBatchDelete(Iterable<String> targetKeys) async {
     final list = targetKeys.toList();
     if (list.isEmpty) return;
-    final ok = await showDialog<bool>(
+    final ok = await showMetroDialog<bool>(
       context: context,
-      builder: (ctx) => ContentDialog(
+      barrierDismissible: true,
+      barrierLabel: '取消删除',
+      builder: (ctx) => MetroDialog(
+        backgroundColor: MetroAppTheme.surface,
+        borderColor: MetroColors.crimson,
         title: Text('确认删除选中的 ${list.length} 条缓存？'),
         content: Text(
           list.length <= 5
@@ -353,14 +354,14 @@ class _DataViewState extends State<DataView> {
               : '即将删除 ${list.length} 条缓存（包含 ${list.take(3).join('、')} 等），删除后不可恢复。',
         ),
         actions: [
-          Button(
+          MetroButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('取消'),
           ),
-          FilledButton(
-            style: ButtonStyle(
-              backgroundColor:
-                  WidgetStatePropertyAll(FluentAppTheme.statusError),
+          MetroButton.accent(
+            style: MetroAppTheme.compactButtonStyle(
+              backgroundColor: MetroColors.crimson,
+              foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('确认删除'),
@@ -373,88 +374,115 @@ class _DataViewState extends State<DataView> {
     }
   }
 
-  void _showKeyContextMenu(KeyMeta meta, Offset globalPosition) {
+  Future<void> _showKeyContextMenu(KeyMeta meta, Offset globalPosition) async {
     final ctrl = widget.controller;
     final isChecked = ctrl.checkedKeys.contains(meta.key);
     final checkedCount = ctrl.checkedKeys.length;
 
-    _contextMenuCtrl.showFlyout<void>(
-      position: globalPosition,
-      builder: (ctx) => MenuFlyout(
-        items: [
-          MenuFlyoutItem(
-            leading: const Icon(FluentIcons.open_file, size: 14),
-            text: const Text('查看内容'),
-            onPressed: () {
-              Flyout.of(ctx).close();
-              ctrl.selectKey(meta.key);
-            },
-          ),
-          MenuFlyoutItem(
-            leading: const Icon(FluentIcons.copy, size: 14),
-            text: const Text('复制键名'),
-            onPressed: () {
-              Flyout.of(ctx).close();
-              Clipboard.setData(ClipboardData(text: meta.key));
-            },
-          ),
-          MenuFlyoutItem(
-            leading: const Icon(FluentIcons.refresh, size: 14),
-            text: const Text('重新读取'),
-            onPressed: () {
-              Flyout.of(ctx).close();
-              ctrl.selectKey(meta.key);
-            },
-          ),
-          const MenuFlyoutSeparator(),
-          MenuFlyoutItem(
-            leading: Icon(
-              isChecked ? FluentIcons.checkbox_composite : FluentIcons.checkbox,
-              size: 14,
-            ),
-            text: Text(isChecked ? '取消勾选此项' : '多选并勾选此项'),
-            onPressed: () {
-              Flyout.of(ctx).close();
-              if (!ctrl.multiSelectMode) {
-                ctrl.toggleMultiSelectMode(true);
-              }
-              ctrl.toggleKeyChecked(meta.key);
-            },
-          ),
-          if (checkedCount > 0)
-            MenuFlyoutItem(
-              leading: const Icon(
-                FluentIcons.delete,
-                size: 14,
-                color: FluentAppTheme.statusError,
-              ),
-              text: Text(
-                '批量删除已选 ($checkedCount 项)',
-                style: const TextStyle(color: FluentAppTheme.statusError),
-              ),
-              onPressed: () {
-                Flyout.of(ctx).close();
-                _confirmBatchDelete(ctrl.checkedKeys);
-              },
-            ),
-          MenuFlyoutItem(
-            leading: const Icon(
-              FluentIcons.delete,
-              size: 14,
-              color: FluentAppTheme.statusError,
-            ),
-            text: const Text(
-              '删除此缓存项',
-              style: TextStyle(color: FluentAppTheme.statusError),
-            ),
-            onPressed: () {
-              Flyout.of(ctx).close();
-              ctrl.deleteKey(meta.key);
-            },
-          ),
-        ],
+    final action = await showMenu<String>(
+      context: context,
+      color: MetroAppTheme.canvas,
+      elevation: 0,
+      shape: const Border.fromBorderSide(
+        BorderSide(color: MetroAppTheme.borderStrong, width: 1),
       ),
+      position: RelativeRect.fromLTRB(
+        globalPosition.dx,
+        globalPosition.dy,
+        globalPosition.dx + 1,
+        globalPosition.dy + 1,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'copy',
+          child: Row(
+            children: [
+              Icon(Icons.copy_sharp, size: 15),
+              SizedBox(width: 10),
+              Text('复制键名'),
+            ],
+          ),
+        ),
+        const PopupMenuItem(
+          value: 'reload',
+          child: Row(
+            children: [
+              Icon(Icons.refresh_sharp, size: 15),
+              SizedBox(width: 10),
+              Text('重新读取'),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'toggle_check',
+          child: Row(
+            children: [
+              Icon(
+                isChecked
+                    ? Icons.check_box_sharp
+                    : Icons.check_box_outline_blank_sharp,
+                size: 15,
+              ),
+              const SizedBox(width: 10),
+              Text(isChecked ? '取消勾选此项' : '多选并勾选此项'),
+            ],
+          ),
+        ),
+        if (checkedCount > 0)
+          PopupMenuItem(
+            value: 'batch_delete',
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.delete_sweep_sharp,
+                  size: 15,
+                  color: MetroAppTheme.statusError,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '批量删除已选 ($checkedCount 项)',
+                  style: const TextStyle(color: MetroAppTheme.statusError),
+                ),
+              ],
+            ),
+          ),
+        const PopupMenuItem(
+          value: 'delete',
+          child: Row(
+            children: [
+              Icon(
+                Icons.delete_sharp,
+                size: 15,
+                color: MetroAppTheme.statusError,
+              ),
+              SizedBox(width: 10),
+              Text(
+                '删除此缓存项',
+                style: TextStyle(color: MetroAppTheme.statusError),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
+
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'reload':
+        ctrl.selectKey(meta.key);
+      case 'copy':
+        Clipboard.setData(ClipboardData(text: meta.key));
+      case 'toggle_check':
+        if (!ctrl.multiSelectMode) {
+          ctrl.toggleMultiSelectMode(true);
+        }
+        ctrl.toggleKeyChecked(meta.key);
+      case 'batch_delete':
+        _confirmBatchDelete(ctrl.checkedKeys);
+      case 'delete':
+        ctrl.deleteKey(meta.key);
+    }
   }
 
   @override
@@ -462,15 +490,7 @@ class _DataViewState extends State<DataView> {
     final ctrl = widget.controller;
 
     if (!ctrl.connected) {
-      return _EmptyStateView(
-        icon: FluentIcons.plug_disconnected,
-        title: '尚未连接到 Memcached',
-        subtitle: '点击顶部“连接”按钮接入本机或远程实例后，即可浏览和管理缓存键值。',
-        action: FilledButton(
-          onPressed: ctrl.connecting ? null : ctrl.connectActive,
-          child: Text('连接 ${ctrl.activeConnection.name}'),
-        ),
-      );
+      return _MetroStartEmptyState(controller: ctrl);
     }
 
     final filtered = _resolveFilteredKeys(ctrl);
@@ -482,261 +502,257 @@ class _DataViewState extends State<DataView> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 左侧：Key 列表面板（极浅灰次级表面）
+        // 左侧：极简扁平 Key 列表面板（去冗余边框与色条）
         Container(
-          width: 320,
-          color: FluentAppTheme.surfaceSecondary,
+          width: 316,
+          color: MetroAppTheme.surface,
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
                 child: Column(
                   children: [
                     Row(
                       children: [
                         Text(
-                          '缓存列表 (${filtered.length})',
+                          '缓存键 (${filtered.length})',
                           style: const TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: FluentAppTheme.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            color: MetroAppTheme.textPrimary,
                           ),
                         ),
                         const Spacer(),
-                        Tooltip(
+                        MetroTooltip(
                           message: ctrl.multiSelectMode ? '退出多选模式' : '多选批量操作',
-                          child: ctrl.multiSelectMode
-                              ? FilledButton(
-                                  style: const ButtonStyle(
-                                    padding:
-                                        WidgetStatePropertyAll(EdgeInsets.zero),
-                                  ),
-                                  onPressed: () =>
-                                      ctrl.toggleMultiSelectMode(false),
-                                  child: const SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: Center(
-                                      child: Icon(
-                                        FluentIcons.multi_select,
-                                        size: 14,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : Button(
-                                  style: const ButtonStyle(
-                                    padding:
-                                        WidgetStatePropertyAll(EdgeInsets.zero),
-                                  ),
-                                  onPressed: () =>
-                                      ctrl.toggleMultiSelectMode(true),
-                                  child: const SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: Center(
-                                      child: Icon(
-                                        FluentIcons.multi_select,
-                                        size: 14,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: '刷新缓存列表',
-                          child: Button(
-                            style: const ButtonStyle(
-                              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                          child: MetroIconButton(
+                            semanticLabel: '多选模式',
+                            style: MetroAppTheme.compactButtonStyle(
+                              backgroundColor: ctrl.multiSelectMode
+                                  ? MetroAppTheme.primary
+                                  : Colors.transparent,
+                              foregroundColor: ctrl.multiSelectMode
+                                  ? Colors.white
+                                  : MetroAppTheme.textSecondary,
+                            ).copyWith(
+                              minimumSize: const Size.square(30),
+                              padding: const EdgeInsets.all(5),
                             ),
+                            icon: const Icon(Icons.checklist_sharp, size: 16),
+                            onPressed: () => ctrl.toggleMultiSelectMode(),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        MetroTooltip(
+                          message: '刷新缓存列表',
+                          child: MetroIconButton(
+                            semanticLabel: '刷新缓存列表',
+                            style: const MetroButtonStyle(
+                              minimumSize: Size.square(30),
+                              padding: EdgeInsets.all(5),
+                              backgroundColor:
+                                  WidgetStatePropertyAll(Colors.transparent),
+                              borderWidth: WidgetStatePropertyAll(0),
+                            ),
+                            icon: ctrl.loadingKeys
+                                ? const MetroProgressRing(
+                                    size: 14,
+                                    strokeWidth: 2,
+                                  )
+                                : const Icon(Icons.refresh_sharp, size: 16),
                             onPressed:
                                 ctrl.loadingKeys ? null : ctrl.refreshKeys,
-                            child: SizedBox(
-                              width: 30,
-                              height: 30,
-                              child: Center(
-                                child: ctrl.loadingKeys
-                                    ? const SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: ProgressRing(strokeWidth: 2),
-                                      )
-                                    : const Icon(FluentIcons.refresh, size: 14),
-                              ),
-                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
-                        FilledButton(
-                          style: const ButtonStyle(
-                            padding: WidgetStatePropertyAll(
-                              EdgeInsets.symmetric(horizontal: 10),
+                        MetroButton.accent(
+                          style: MetroAppTheme.compactButtonStyle(
+                            backgroundColor: MetroAppTheme.primary,
+                            foregroundColor: Colors.white,
+                          ).copyWith(
+                            minimumSize: const Size(0, 30),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
                             ),
                           ),
-                          onPressed: () => showDialog<void>(
+                          onPressed: () => showMetroDialog<void>(
                             context: context,
+                            barrierDismissible: true,
+                            barrierLabel: '关闭新建缓存弹窗',
                             builder: (_) => CreateKeyDialog(controller: ctrl),
                           ),
-                          child: const SizedBox(
-                            height: 30,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(FluentIcons.add, size: 13),
-                                SizedBox(width: 5),
-                                Text('新建'),
-                              ],
-                            ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.add_sharp, size: 14),
+                              SizedBox(width: 4),
+                              Text('新建', style: TextStyle(fontSize: 12)),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    TextBox(
+                    const SizedBox(height: 12),
+                    MetroTextField(
                       controller: _searchCtrl,
                       onChanged: _onSearchChanged,
                       placeholder: '搜索缓存键名...',
+                      style: MetroAppTheme.compactInputStyle(),
                       prefix: const Padding(
-                        padding: EdgeInsets.only(left: 10),
+                        padding: EdgeInsets.only(right: 6),
                         child: Icon(
-                          FluentIcons.search,
-                          size: 13,
-                          color: FluentAppTheme.textSecondary,
+                          Icons.search_sharp,
+                          size: 15,
+                          color: MetroAppTheme.textSecondary,
                         ),
                       ),
                       suffix: _searchText.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(FluentIcons.clear, size: 11),
-                              onPressed: () {
+                          ? GestureDetector(
+                              onTap: () {
                                 _searchCtrl.clear();
                                 _onSearchChanged('');
                               },
+                              child: const Icon(
+                                Icons.close_sharp,
+                                size: 14,
+                                color: MetroAppTheme.textSecondary,
+                              ),
                             )
                           : null,
                     ),
-                    const SizedBox(height: 8),
-                    // 快捷来源筛选：全部 / OpenStack / 自定义
+                    const SizedBox(height: 12),
+                    // 极简文字筛选条（无厚重按钮框）
                     Row(
-                      children: _KeySourceFilter.values
-                          .map(
-                            (f) => Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ToggleButton(
-                                checked: _sourceFilter == f,
-                                onChanged: (_) =>
-                                    setState(() => _sourceFilter = f),
-                                child: Text(
-                                  f.label,
-                                  style: const TextStyle(fontSize: 12),
-                                ),
+                      children: _KeySourceFilter.values.map((f) {
+                        final active = _sourceFilter == f;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 16),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _sourceFilter = f),
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    f.label,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: active
+                                          ? FontWeight.w700
+                                          : FontWeight.w400,
+                                      color: active
+                                          ? MetroAppTheme.primary
+                                          : MetroAppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    height: 2,
+                                    width: active ? 22 : 0,
+                                    color: MetroAppTheme.primary,
+                                  ),
+                                ],
                               ),
                             ),
-                          )
-                          .toList(),
+                          ),
+                        );
+                      }).toList(),
                     ),
                   ],
                 ),
               ),
-              // 多选/常规操作条平滑切换，避免布局跳动
+              // 多选/常规操作条
               AnimatedSize(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 160),
                   child: ctrl.multiSelectMode
-                      ? Padding(
+                      ? Container(
                           key: const ValueKey('toolbar_multi'),
-                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                          color: MetroAppTheme.primary.withValues(alpha: 0.10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
                           child: Row(
                             children: [
-                              HyperlinkButton(
-                                onPressed: () {
+                              GestureDetector(
+                                onTap: () {
                                   if (allFilteredSelected) {
                                     ctrl.clearCheckedKeys();
                                   } else {
                                     ctrl.selectKeys(filtered.map((k) => k.key));
                                   }
                                 },
-                                style: const ButtonStyle(
-                                  padding: WidgetStatePropertyAll(
-                                    EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 2,
-                                    ),
-                                  ),
-                                ),
                                 child: Text(
                                   allFilteredSelected ? '取消全选' : '全选',
-                                  style: const TextStyle(fontSize: 12),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: MetroAppTheme.primary,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 10),
                               Text(
                                 '已选 ${ctrl.checkedKeys.length} 项',
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  color: FluentAppTheme.textSecondary,
+                                  color: MetroAppTheme.textPrimary,
                                 ),
                               ),
                               const Spacer(),
-                              Button(
-                                style: ButtonStyle(
-                                  foregroundColor: WidgetStatePropertyAll(
-                                    ctrl.checkedKeys.isEmpty
-                                        ? FluentAppTheme.textSecondary
-                                        : FluentAppTheme.statusError,
-                                  ),
-                                  padding: const WidgetStatePropertyAll(
-                                    EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
+                              MetroButton(
+                                style: MetroAppTheme.compactButtonStyle(
+                                  backgroundColor: ctrl.checkedKeys.isEmpty
+                                      ? MetroAppTheme.surfaceElevated
+                                      : MetroColors.crimson,
+                                  foregroundColor: Colors.white,
+                                ).copyWith(
+                                  minimumSize: const Size(0, 26),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
                                   ),
                                 ),
                                 onPressed: ctrl.checkedKeys.isEmpty
                                     ? null
                                     : () => _confirmBatchDelete(
-                                        ctrl.checkedKeys,
-                                      ),
+                                          ctrl.checkedKeys,
+                                        ),
                                 child: const Text(
                                   '批量删除',
-                                  style: TextStyle(fontSize: 12),
+                                  style: TextStyle(fontSize: 11),
                                 ),
                               ),
                             ],
                           ),
                         )
-                      : Padding(
+                      : Container(
                           key: const ValueKey('toolbar_normal'),
                           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                           child: Row(
                             children: [
-                              Text(
-                                '右键可快捷操作',
+                              const Text(
+                                '右键卡片可快捷操作',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: FluentAppTheme.textSecondary
-                                      .withValues(alpha: 0.8),
+                                  color: MetroAppTheme.textMuted,
                                 ),
                               ),
                               const Spacer(),
-                              HyperlinkButton(
-                                onPressed: _confirmFlushAll,
-                                style: ButtonStyle(
-                                  foregroundColor: WidgetStatePropertyAll(
-                                    FluentAppTheme.statusError,
-                                  ),
-                                  padding: const WidgetStatePropertyAll(
-                                    EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                  ),
-                                ),
+                              GestureDetector(
+                                onTap: _confirmFlushAll,
                                 child: const Text(
                                   '清空全部',
-                                  style: TextStyle(fontSize: 12),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: MetroColors.red,
+                                  ),
                                 ),
                               ),
                             ],
@@ -744,148 +760,77 @@ class _DataViewState extends State<DataView> {
                         ),
                 ),
               ),
-              const Divider(),
+              const Divider(height: 1, color: MetroAppTheme.borderSubtle),
               Expanded(
-                child: FlyoutTarget(
-                  controller: _contextMenuCtrl,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: ctrl.loadingKeys && ctrl.keys.isEmpty
-                        ? const KeyListSkeleton(key: ValueKey('list_skeleton'))
-                        : filtered.isEmpty
-                            ? Center(
-                                key: const ValueKey('list_empty'),
-                                child: Text(
-                                  ctrl.keys.isEmpty
-                                      ? '当前实例暂无缓存数据'
-                                      : '没有匹配的缓存项',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: FluentAppTheme.textSecondary,
-                                  ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: ctrl.loadingKeys && ctrl.keys.isEmpty
+                      ? const KeyListSkeleton(key: ValueKey('list_skeleton'))
+                      : filtered.isEmpty
+                          ? Center(
+                              key: const ValueKey('list_empty'),
+                              child: Text(
+                                ctrl.keys.isEmpty
+                                    ? '当前实例暂无缓存数据'
+                                    : '没有匹配的缓存项',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: MetroAppTheme.textSecondary,
                                 ),
-                              )
-                            : ListView.builder(
-                                key: const ValueKey('list_content'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 6,
-                                ),
-                                itemCount: filtered.length,
-                                itemBuilder: (context, index) {
-                                  final meta = filtered[index];
-                                  final osInfo = _osInfoCache[meta.key];
-                                  final selected = ctrl.multiSelectMode
-                                      ? ctrl.checkedKeys.contains(meta.key)
-                                      : meta.key == ctrl.selectedKey;
-                                  return RepaintBoundary(
+                              ),
+                            )
+                          : ListView.builder(
+                              key: const ValueKey('list_content'),
+                              padding: const EdgeInsets.all(8),
+                              itemCount: filtered.length,
+                              itemBuilder: (context, index) {
+                                final meta = filtered[index];
+                                final osInfo = _osInfoCache[meta.key];
+                                final selected = ctrl.multiSelectMode
+                                    ? ctrl.checkedKeys.contains(meta.key)
+                                    : meta.key == ctrl.selectedKey;
+                                final stripColor = osInfo != null
+                                    ? MetroAppTheme.secondary
+                                    : MetroAppTheme.primary;
+
+                                return RepaintBoundary(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
                                     child: GestureDetector(
                                       onSecondaryTapUp: (details) =>
                                           _showKeyContextMenu(
                                         meta,
                                         details.globalPosition,
                                       ),
-                                      child: ListTile.selectable(
+                                      child: _MetroKeyCard(
+                                        meta: meta,
+                                        osInfo: osInfo,
+                                        now: now,
                                         selected: selected,
-                                        selectionMode: ctrl.multiSelectMode
-                                            ? ListTileSelectionMode.multiple
-                                            : ListTileSelectionMode.single,
-                                        onSelectionChange: (_) {
+                                        multiSelect: ctrl.multiSelectMode,
+                                        stripColor: stripColor,
+                                        onTap: () {
                                           if (ctrl.multiSelectMode) {
                                             ctrl.toggleKeyChecked(meta.key);
                                           } else {
                                             ctrl.selectKey(meta.key);
                                           }
                                         },
-                                        title: Text(
-                                          meta.key,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: FluentAppTheme.monoStyle(
-                                            fontSize: 13,
-                                            fontWeight: selected
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                        subtitle: Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 4),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              if (osInfo != null) ...[
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 1.5,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: FluentAppTheme
-                                                        .textPrimary
-                                                        .withValues(
-                                                      alpha: 0.08,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      3,
-                                                    ),
-                                                  ),
-                                                  child: Text(
-                                                    osInfo.badgeText,
-                                                    style: const TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      color: FluentAppTheme
-                                                          .textPrimary,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                              ],
-                                              Row(
-                                                children: [
-                                                  Text(
-                                                    '${meta.size} 字节 · 分区 #${meta.slabId}',
-                                                    style: const TextStyle(
-                                                      fontSize: 11,
-                                                      color: FluentAppTheme
-                                                          .textSecondary,
-                                                    ),
-                                                  ),
-                                                  const Spacer(),
-                                                  Text(
-                                                    meta.ttlText(now),
-                                                    style: const TextStyle(
-                                                      fontSize: 11,
-                                                      color: FluentAppTheme
-                                                          .textSecondary,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ),
                                       ),
                                     ),
-                                  );
-                                },
-                              ),
-                  ),
+                                  ),
+                                );
+                              },
+                            ),
                 ),
               ),
             ],
           ),
         ),
-        const Divider(direction: Axis.vertical),
-        // 右侧：Key 详情与编辑工作区（纯白表面 + 平滑切换与骨架屏承接）
+        // 右侧：Key 详情与编辑工作区
         Expanded(
           child: ColoredBox(
-            color: FluentAppTheme.surfacePrimary,
+            color: MetroAppTheme.canvas,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 160),
               transitionBuilder: buildSmoothTransition,
@@ -906,11 +851,43 @@ class _DataViewState extends State<DataView> {
     }
     final item = ctrl.selectedItem;
     if (item == null || !item.exists) {
-      return const _EmptyStateView(
-        key: ValueKey('detail_empty'),
-        icon: FluentIcons.open_file,
-        title: '选择左侧缓存项查看详情',
-        subtitle: '支持纯文本与 JSON 格式化查看，以及修改内容、调整过期时间和数值增减。',
+      return Center(
+        key: const ValueKey('detail_empty'),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                color: MetroAppTheme.primary,
+                child: const Icon(
+                  Icons.description_sharp,
+                  size: 36,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                '选择左侧缓存卡片查看详情',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w300,
+                  color: MetroAppTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '支持纯文本与 JSON 语法高亮编辑、TTL 调整及数值增减教学操作。',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: MetroAppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
     return KeyedSubtree(
@@ -927,17 +904,27 @@ class _DataViewState extends State<DataView> {
     final canFormatJson = _canFormatJson;
     final osInfo =
         _osInfoCache[item.key] ?? OpenStackKeyClassifier.classify(item.key);
+    KeyMeta? keyMeta;
+    for (final k in ctrl.keys) {
+      if (k.key == item.key) {
+        keyMeta = k;
+        break;
+      }
+    }
     final effectiveFormat =
         (!canFormatJson && ctrl.valueFormat == ValuePreviewFormat.json)
             ? ValuePreviewFormat.text
             : ctrl.valueFormat;
     final isJsonMode = effectiveFormat == ValuePreviewFormat.json;
+    final isNumericValue = item.value.isNotEmpty &&
+        item.value.length <= 32 &&
+        RegExp(r'^\d+$').hasMatch(String.fromCharCodes(item.value).trim());
     final availableFormats = ValuePreviewFormat.values
         .where((f) => canFormatJson || f != ValuePreviewFormat.json)
         .toList();
 
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -947,115 +934,160 @@ class _DataViewState extends State<DataView> {
               Expanded(
                 child: SelectableText(
                   item.key,
-                  style: FluentAppTheme.monoStyle(
-                    fontSize: 16,
+                  style: MetroAppTheme.monoStyle(
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              Tooltip(
+              const SizedBox(width: 10),
+              MetroTooltip(
                 message: '重新读取',
-                child: Button(
-                  style: const ButtonStyle(
-                    padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                child: MetroIconButton(
+                  semanticLabel: '重新读取',
+                  style: const MetroButtonStyle(
+                    minimumSize: Size.square(34),
+                    padding: EdgeInsets.all(6),
                   ),
+                  icon: const Icon(Icons.refresh_sharp, size: 16),
                   onPressed: () => ctrl.selectKey(item.key),
-                  child: const SizedBox(
-                    width: 30,
-                    height: 30,
-                    child: Center(
-                      child: Icon(FluentIcons.refresh, size: 14),
-                    ),
-                  ),
                 ),
               ),
               const SizedBox(width: 8),
-              Button(
-                style: ButtonStyle(
-                  padding: const WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  foregroundColor:
-                      WidgetStatePropertyAll(FluentAppTheme.statusError),
+              MetroButton(
+                style: MetroAppTheme.compactButtonStyle(
+                  backgroundColor: MetroAppTheme.surfaceElevated,
+                  foregroundColor: MetroAppTheme.statusError,
                 ),
                 onPressed: () => ctrl.deleteKey(item.key),
-                child: const SizedBox(
-                  height: 30,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(FluentIcons.delete, size: 14),
-                      SizedBox(width: 6),
-                      Text('删除'),
-                    ],
-                  ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.delete_sharp, size: 15),
+                    SizedBox(width: 6),
+                    Text('删除'),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              if (osInfo != null)
-                MetaBadge(
-                  icon: FluentIcons.cloud,
-                  label: osInfo.badgeText,
+          const SizedBox(height: 14),
+          // Windows 8 纯排版元数据条（去彩块，靠字号层级与留白分区，仅业务归属用单一主色强调）
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            decoration: const BoxDecoration(
+              border: Border(
+                top: BorderSide(color: MetroAppTheme.borderSubtle),
+                bottom: BorderSide(color: MetroAppTheme.borderSubtle),
+              ),
+            ),
+            child: Wrap(
+              spacing: 32,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _DetailStatItem(
+                  label: '数据大小',
+                  value: '${item.size} B',
                 ),
-              MetaBadge(label: '大小：${item.size} 字节', mono: true),
-              MetaBadge(label: '标记位：${item.flags}', mono: true),
-              MetaBadge(label: '版本号：${item.cas}', mono: true),
-            ],
+                if (keyMeta != null && keyMeta.slabId > 0)
+                  _DetailStatItem(
+                    label: '内存分区 (Slab)',
+                    value: '#${keyMeta.slabId}',
+                  ),
+                _DetailStatItem(
+                  label: '标记位 (Flags)',
+                  value: '${item.flags}',
+                ),
+                _DetailStatItem(
+                  label: '版本号 (CAS)',
+                  value: '${item.cas}',
+                ),
+                if (osInfo != null)
+                  _DetailStatItem(
+                    label: 'OpenStack 归属',
+                    value: osInfo.badgeText,
+                    accent: true,
+                  ),
+              ],
+            ),
           ),
+          // OpenStack 简明提示条（一句话说明 + 实验提示）
           AnimatedSize(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topLeft,
             child: osInfo != null
-                ? SizedBox(
+                ? Container(
                     width: double.infinity,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: InfoBar(
-                        severity: InfoBarSeverity.info,
-                        isLong: true,
-                        title: Text('OpenStack 缓存说明（${osInfo.badgeText}）'),
-                        content: Text(
-                          '${osInfo.description}\n课堂提示：${osInfo.teachingTip}',
+                    margin: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: MetroAppTheme.primary.withValues(alpha: 0.06),
+                      border: const Border(
+                        left: BorderSide(
+                          color: MetroAppTheme.primary,
+                          width: 3,
                         ),
+                      ),
+                    ),
+                    child: Text(
+                      '${osInfo.description}  试试看：${osInfo.teachingTip}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: MetroAppTheme.textPrimary,
                       ),
                     ),
                   )
                 : const SizedBox(width: double.infinity),
           ),
           const SizedBox(height: 14),
-          // 视图切换（仅合法 JSON 显示纯文本/JSON 格式化切换）+ 保存
+          // 视图切换与保存工具栏
           Row(
             children: [
               if (canFormatJson)
-                ...availableFormats.map(
-                  (f) => Padding(
+                ...availableFormats.map((f) {
+                  final active = effectiveFormat == f;
+                  return Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: ToggleButton(
-                      checked: effectiveFormat == f,
-                      onChanged: (_) => _switchFormat(f, effectiveFormat),
-                      child: Text(f.label),
+                    child: MetroButton(
+                      style: MetroAppTheme.compactButtonStyle(
+                        backgroundColor: active
+                            ? MetroAppTheme.primary
+                            : MetroAppTheme.surfaceElevated,
+                        foregroundColor:
+                            active ? Colors.white : MetroAppTheme.textPrimary,
+                      ),
+                      onPressed: () => _switchFormat(f, effectiveFormat),
+                      child: Text(
+                        f.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              active ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
                     ),
-                  ),
-                )
+                  );
+                })
               else
                 const Text(
                   '缓存内容',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: FluentAppTheme.textSecondary,
+                    fontWeight: FontWeight.w700,
+                    color: MetroAppTheme.textSecondary,
                   ),
                 ),
               const Spacer(),
               if (isJsonMode) ...[
-                Button(
+                MetroButton(
+                  style: MetroAppTheme.compactButtonStyle(),
                   onPressed: () async {
                     try {
                       jsonDecode(_jsonCtrl.text);
@@ -1070,11 +1102,17 @@ class _DataViewState extends State<DataView> {
                       setState(() => _jsonErrorMsg = '无法格式化，JSON 语法有误：$e');
                     }
                   },
-                  child: const Text('整理缩进'),
+                  child: const Text('整理缩进', style: TextStyle(fontSize: 12)),
                 ),
                 const SizedBox(width: 8),
               ],
-              FilledButton(
+              MetroButton.accent(
+                style: MetroAppTheme.compactButtonStyle(
+                  backgroundColor: _justSaved
+                      ? MetroAppTheme.statusOnline
+                      : MetroAppTheme.primary,
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: () =>
                     _saveCurrentValue(ctrl, item, effectiveFormat),
                 child: AnimatedSwitcher(
@@ -1084,7 +1122,7 @@ class _DataViewState extends State<DataView> {
                           key: ValueKey('btn_saved'),
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(FluentIcons.check_mark, size: 14),
+                            Icon(Icons.check_sharp, size: 15),
                             SizedBox(width: 6),
                             Text('已保存'),
                           ],
@@ -1093,7 +1131,7 @@ class _DataViewState extends State<DataView> {
                           key: ValueKey('btn_save'),
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(FluentIcons.save, size: 14),
+                            Icon(Icons.save_sharp, size: 15),
                             SizedBox(width: 6),
                             Text('保存修改'),
                           ],
@@ -1102,59 +1140,97 @@ class _DataViewState extends State<DataView> {
               ),
             ],
           ),
+          // JSON 校验错误提示条
           AnimatedSize(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topLeft,
             child: (isJsonMode && _jsonErrorMsg != null)
-                ? SizedBox(
+                ? Container(
                     width: double.infinity,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: InfoBar(
-                        severity: InfoBarSeverity.error,
-                        title: const Text('JSON 校验失败'),
-                        content: Text(_jsonErrorMsg!),
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: MetroAppTheme.statusError.withValues(alpha: 0.08),
+                      border: const Border(
+                        left: BorderSide(
+                          color: MetroAppTheme.statusError,
+                          width: 3,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      'JSON 校验失败：$_jsonErrorMsg',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: MetroAppTheme.statusError,
                       ),
                     ),
                   )
                 : const SizedBox(width: double.infinity),
           ),
           const SizedBox(height: 12),
-          // Value 内容区（纯文本与 JSON 格式化均支持直接编辑）
+          // Value 内容编辑区（深黑直角代码容器）
           Expanded(
-            child: isJsonMode
-                ? TextBox(
-                    controller: _jsonCtrl,
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    style: FluentAppTheme.monoStyle(height: 1.55),
-                    onChanged: (_) {
-                      if (_jsonErrorMsg != null) {
-                        setState(() => _jsonErrorMsg = null);
-                      }
-                    },
-                    placeholder: '在此直接编辑 JSON 内容，点击右上角“保存修改”提交...',
-                  )
-                : TextBox(
-                    controller: _valueCtrl,
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    style: FluentAppTheme.monoStyle(height: 1.5),
-                    placeholder: '在此编辑缓存内容，点击右上角“保存修改”提交...',
-                  ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: MetroAppTheme.codeSurface,
+                border: Border.all(
+                  color: isJsonMode
+                      ? MetroAppTheme.primary.withValues(alpha: 0.55)
+                      : MetroAppTheme.borderSubtle,
+                  width: 1.5,
+                ),
+              ),
+              padding: const EdgeInsets.all(14),
+              child: isJsonMode
+                  ? TextField(
+                      controller: _jsonCtrl,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      style: MetroAppTheme.monoStyle(height: 1.55),
+                      onChanged: (_) {
+                        if (_jsonErrorMsg != null) {
+                          setState(() => _jsonErrorMsg = null);
+                        }
+                      },
+                      decoration: const InputDecoration.collapsed(
+                        hintText: '在此直接编辑 JSON 内容，点击右上角“保存修改”提交...',
+                        hintStyle: TextStyle(
+                          color: MetroAppTheme.textMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    )
+                  : TextField(
+                      controller: _valueCtrl,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      style: MetroAppTheme.monoStyle(height: 1.5),
+                      decoration: const InputDecoration.collapsed(
+                        hintText: '在此编辑缓存内容，点击右上角“保存修改”提交...',
+                        hintStyle: TextStyle(
+                          color: MetroAppTheme.textMuted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+            ),
           ),
           const SizedBox(height: 14),
           // 底部教学操作区：Flags / TTL / Touch / Incr / Decr
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: FluentAppTheme.surfaceSecondary,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: FluentAppTheme.borderSubtle),
+              color: MetroAppTheme.surface,
+              border: Border.all(color: MetroAppTheme.borderSubtle),
             ),
             child: Wrap(
               spacing: 10,
@@ -1163,27 +1239,24 @@ class _DataViewState extends State<DataView> {
               children: [
                 SizedBox(
                   width: 96,
-                  child: InfoLabel(
-                    label: '标记位',
-                    child: TextBox(
-                      controller: _flagsCtrl,
-                      keyboardType: TextInputType.number,
-                      style: FluentAppTheme.monoStyle(),
-                    ),
+                  child: MetroTextField(
+                    controller: _flagsCtrl,
+                    label: const Text('标记位'),
+                    keyboardType: TextInputType.number,
+                    style: MetroAppTheme.compactInputStyle(mono: true),
                   ),
                 ),
                 SizedBox(
                   width: 120,
-                  child: InfoLabel(
-                    label: '过期时间 (秒)',
-                    child: TextBox(
-                      controller: _ttlCtrl,
-                      keyboardType: TextInputType.number,
-                      style: FluentAppTheme.monoStyle(),
-                    ),
+                  child: MetroTextField(
+                    controller: _ttlCtrl,
+                    label: const Text('过期时间 (秒)'),
+                    keyboardType: TextInputType.number,
+                    style: MetroAppTheme.compactInputStyle(mono: true),
                   ),
                 ),
-                Button(
+                MetroButton(
+                  style: MetroAppTheme.compactButtonStyle(),
                   onPressed: () {
                     final ttl = int.tryParse(_ttlCtrl.text.trim()) ?? 0;
                     ctrl.touchKey(item.key, ttl);
@@ -1191,38 +1264,40 @@ class _DataViewState extends State<DataView> {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(FluentIcons.clock, size: 14),
+                      Icon(Icons.schedule_sharp, size: 15),
                       SizedBox(width: 6),
                       Text('更新过期时间'),
                     ],
                   ),
                 ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 92,
-                  child: InfoLabel(
-                    label: '增减步长',
-                    child: TextBox(
+                if (isNumericValue) ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 92,
+                    child: MetroTextField(
                       controller: _deltaCtrl,
+                      label: const Text('增减步长'),
                       keyboardType: TextInputType.number,
-                      style: FluentAppTheme.monoStyle(),
+                      style: MetroAppTheme.compactInputStyle(mono: true),
                     ),
                   ),
-                ),
-                Button(
-                  onPressed: () {
-                    final delta = int.tryParse(_deltaCtrl.text.trim()) ?? 1;
-                    ctrl.incrOrDecrKey(item.key, delta, isIncr: true);
-                  },
-                  child: const Text('数值加'),
-                ),
-                Button(
-                  onPressed: () {
-                    final delta = int.tryParse(_deltaCtrl.text.trim()) ?? 1;
-                    ctrl.incrOrDecrKey(item.key, delta, isIncr: false);
-                  },
-                  child: const Text('数值减'),
-                ),
+                  MetroButton(
+                    style: MetroAppTheme.compactButtonStyle(),
+                    onPressed: () {
+                      final delta = int.tryParse(_deltaCtrl.text.trim()) ?? 1;
+                      ctrl.incrOrDecrKey(item.key, delta, isIncr: true);
+                    },
+                    child: const Text('数值加 +'),
+                  ),
+                  MetroButton(
+                    style: MetroAppTheme.compactButtonStyle(),
+                    onPressed: () {
+                      final delta = int.tryParse(_deltaCtrl.text.trim()) ?? 1;
+                      ctrl.incrOrDecrKey(item.key, delta, isIncr: false);
+                    },
+                    child: const Text('数值减 -'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1232,54 +1307,247 @@ class _DataViewState extends State<DataView> {
   }
 }
 
-class _EmptyStateView extends StatelessWidget {
-  const _EmptyStateView({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.action,
+/// 左侧列表中的单个 Metro 扁平直角 Key 卡片（带高饱和左色条 + 选中高亮）。
+class _MetroKeyCard extends StatefulWidget {
+  const _MetroKeyCard({
+    required this.meta,
+    required this.osInfo,
+    required this.now,
+    required this.selected,
+    required this.multiSelect,
+    required this.stripColor,
+    required this.onTap,
   });
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget? action;
+  final KeyMeta meta;
+  final OpenStackKeyInfo? osInfo;
+  final DateTime now;
+  final bool selected;
+  final bool multiSelect;
+  final Color stripColor;
+  final VoidCallback onTap;
+
+  @override
+  State<_MetroKeyCard> createState() => _MetroKeyCardState();
+}
+
+class _MetroKeyCardState extends State<_MetroKeyCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 36, color: FluentAppTheme.textSecondary),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: FluentAppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: FluentAppTheme.textSecondary,
+    final bg = widget.selected
+        ? MetroAppTheme.primary
+        : _hovered
+            ? MetroAppTheme.surfaceHover
+            : Colors.transparent;
+
+    final primaryText =
+        widget.selected ? Colors.white : MetroAppTheme.textPrimary;
+    final secondaryText = widget.selected
+        ? Colors.white.withValues(alpha: 0.85)
+        : MetroAppTheme.textSecondary;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          color: bg,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.multiSelect) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 1, right: 8),
+                  child: Icon(
+                    widget.selected
+                        ? Icons.check_box_sharp
+                        : Icons.check_box_outline_blank_sharp,
+                    size: 16,
+                    color: primaryText,
+                  ),
+                ),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.meta.key,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MetroAppTheme.monoStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            widget.selected ? FontWeight.w700 : FontWeight.w600,
+                        color: primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        if (widget.osInfo != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            color: widget.selected
+                                ? Colors.black.withValues(alpha: 0.25)
+                                : widget.stripColor,
+                            child: Text(
+                              widget.osInfo!.component,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        const Spacer(),
+                        Text(
+                          widget.meta.ttlText(widget.now),
+                          style: TextStyle(fontSize: 11, color: secondaryText),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-            if (action != null) ...[
-              const SizedBox(height: 16),
-              action!,
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 详情区顶部的 Windows 8 纯排版元数据项（无彩底盒子，靠字号层级与留白分区）。
+class _DetailStatItem extends StatelessWidget {
+  const _DetailStatItem({
+    required this.label,
+    required this.value,
+    this.accent = false,
+  });
+
+  final String label;
+  final String value;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: MetroAppTheme.textMuted,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: accent
+              ? const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: MetroAppTheme.primary,
+                )
+              : MetroAppTheme.monoStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: MetroAppTheme.textPrimary,
+                ),
+        ),
+      ],
+    );
+
+    if (!accent) return content;
+
+    return Container(
+      padding: const EdgeInsets.only(left: 10),
+      decoration: const BoxDecoration(
+        border: Border(
+          left: BorderSide(color: MetroAppTheme.primary, width: 3),
+        ),
+      ),
+      child: content,
+    );
+  }
+}
+
+/// 未连接时的极简 Windows 8 开始页：大留白 + 2 张核心操作磁贴，无重复干扰。
+class _MetroStartEmptyState extends StatelessWidget {
+  const _MetroStartEmptyState({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = controller.activeConnection;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '尚未连接到 Memcached',
+              style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w300,
+                color: MetroAppTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '选择一个实例快速连接，开始浏览缓存数据与性能指标。',
+              style: TextStyle(
+                fontSize: 14,
+                color: MetroAppTheme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 28),
+            MetroTileGrid(
+              tileExtent: 152,
+              spacing: 12,
+              children: [
+                MetroTile(
+                  size: MetroTileSize.wide,
+                  backgroundColor: MetroAppTheme.primary,
+                  title: '连接 ${active.name}',
+                  subtitle: active.addr,
+                  icon: const Icon(Icons.bolt_sharp, size: 48),
+                  onPressed:
+                      controller.connecting ? null : controller.connectActive,
+                ),
+                MetroTile(
+                  size: MetroTileSize.square,
+                  backgroundColor: MetroAppTheme.secondary,
+                  title: '管理连接',
+                  subtitle: '${controller.connections.length} 个实例',
+                  icon: const Icon(Icons.settings_sharp, size: 40),
+                  onPressed: () => showMetroDialog<void>(
+                    context: context,
+                    barrierDismissible: true,
+                    barrierLabel: '关闭连接管理',
+                    builder: (_) =>
+                        ConnectionManagerDialog(controller: controller),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),

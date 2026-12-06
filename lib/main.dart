@@ -1,7 +1,8 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:metro_ui/metro_ui.dart';
 
 import 'state/app_controller.dart';
-import 'theme/fluent_app_theme.dart';
+import 'theme/metro_app_theme.dart';
 import 'ui/home_shell.dart';
 
 void main() {
@@ -9,7 +10,7 @@ void main() {
   runApp(const MemGoCachedApp());
 }
 
-/// MemGoCached 根应用：Fluent UI 白黑灰专业日间桌面端。
+/// MemGoCached 根应用：Windows 8 时代 Modern UI (Metro) 大胆色彩磁贴桌面端。
 class MemGoCachedApp extends StatefulWidget {
   const MemGoCachedApp({super.key, this.controller});
 
@@ -43,17 +44,19 @@ class _MemGoCachedAppState extends State<MemGoCachedApp> {
 
   @override
   Widget build(BuildContext context) {
-    return FluentApp(
+    return MaterialApp(
       title: 'MemGoCached',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.light,
-      theme: FluentAppTheme.build(),
+      theme: MetroAppTheme.buildMaterialTheme(),
+      scrollBehavior: const MetroScrollBehavior(),
       builder: (context, child) {
-        // 避免单色黑色 accentColor 导致文本选中时“黑底黑字”不可见
-        return DefaultSelectionStyle(
-          selectionColor: FluentAppTheme.selectionBg,
-          cursorColor: FluentAppTheme.textPrimary,
-          child: child ?? const SizedBox.shrink(),
+        return MetroTheme(
+          data: MetroAppTheme.buildMetroTheme(),
+          child: DefaultSelectionStyle(
+            selectionColor: MetroAppTheme.selectionBg,
+            cursorColor: MetroAppTheme.textPrimary,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: HomeShell(controller: _controller),

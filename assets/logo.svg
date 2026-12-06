@@ -1,0 +1,14 @@
+<svg viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Crisp pure white squircle -->
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="#FFFFFF"/>
+  <rect x="13" y="13" width="230" height="230" rx="53" stroke="#E4E4E7" stroke-width="2"/>
+  <!-- Swiss architectural M + Key-Value split -->
+  <!-- Left vertical + diagonal -->
+  <path d="M58 190V66H88L128 122V162L88 106V190H58Z" fill="#18181B"/>
+  <!-- Right vertical -->
+  <rect x="168" y="66" width="30" height="124" fill="#18181B"/>
+  <!-- Sharp Fluent Blue wedge completing the M -->
+  <path d="M168 66H138L128 80V122L168 66Z" fill="#0078D4"/>
+  <!-- Minimalist square status dot -->
+  <rect x="118" y="170" width="20" height="20" rx="4" fill="#0078D4"/>
+</svg>

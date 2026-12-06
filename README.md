@@ -6,25 +6,12 @@
 
 ## 核心特性
 
-- **Windows 8 Modern UI (Metro) 亮色界面**：
-  - 采用经典的 Windows 8 亮色扁平直角设计（`0px` 圆角、高留白、单一强调色 Metro Blue `#0072C6`），大号轻体 Pivot 顶部导航与极简连接状态栏，聚焦数据与教学内容本身。
-  - 完整视觉与交互规范见 [docs/DESIGN_GUIDELINES.md](docs/DESIGN_GUIDELINES.md)。
-- **多实例连接管理**：
-  - 支持新增、编辑、切换与本地持久化多组 Memcached 连接配置（Host / Port / 超时时间 / 标签），并提供未连接状态下的快捷入口磁贴。
-- **数据管理 (KV)**：
-  - 优先通过 `lru_crawler metadump all` 枚举缓存键，旧版 Memcached 自动降级为 `stats items` + `stats cachedump`。
-  - 支持纯文本 / JSON 自动识别与语法高亮格式化、纯排版元数据条（数据大小、Slab 分区、Flags、CAS）、定时自动刷新、多选与右键批量删除。
-  - 完整支持 `set / add / replace` 写入对比以及 `incr / decr / touch / delete / flush_all` 等教学常用操作。
-- **OpenStack 缓存键识别与教学提示**：
-  - 内置纯本地规则识别器，自动识别 **Horizon、Keystone、oslo.cache、Swift、Nova、Neutron、Glance、Cinder、Heat、Placement** 等常见 OpenStack 组件的缓存键。
-  - 支持按「全部 / OpenStack / 普通」筛选，并在详情页展示通俗直白的中文作用说明与课堂实验提示。
-- **实时监控仪表盘**：
-  - Windows 8 风格 Live Tile KPI 磁贴（命中率、内存占用、当前缓存条目、内存淘汰次数），非异常状态克制用色、异常时切换语义告警色。
-  - 实时 GET / SET QPS 折线图与缓存命中率趋势图（基于 `fl_chart`），支持每 2 秒自动采样与手动立即采样。
-- **Slab 内存分配剖析**：
-  - 顶部汇总 KPI 磁贴 + 各 Slab Class 已用 Chunk 扁平柱状图 + **磁贴卡片墙 / 明细表**双视图切换，清晰展示 Chunk 大小、已用块数与驱逐（Evictions）统计。
-- **内置命令控制台 (CLI)**：
-  - 内置 Memcached 文本协议命令行与等宽输出终端，提供常用快捷命令（`version`、`stats`、`stats slabs`、`stats items`、`lru_crawler metadump all`）及命令历史侧栏，机房环境无需额外安装 `telnet`。
+- **多实例连接管理**：本地持久化多组 Memcached 连接配置，支持快速切换。
+- **数据管理 (KV)**：优先 `lru_crawler metadump all`（旧版自动降级 `stats items` + `stats cachedump`），支持 JSON 自动格式化与高亮、定时刷新、批量删除，以及 `set / add / replace / incr / decr / touch / delete / flush_all`。
+- **OpenStack 缓存键识别**：内置本地规则识别 Horizon、Keystone、Nova、Neutron、Swift 等组件缓存键，支持分类筛选并附带通俗中文说明与实验提示。
+- **实时监控**：展示命中率、内存占用、缓存条目与淘汰数，提供实时 GET/SET QPS 与命中率趋势折线图（支持 2 秒自动采样）。
+- **Slab 内存剖析**：按 Slab Class 展示已用 Chunk 柱状图与驱逐统计，支持卡片与明细表双视图切换。
+- **内置命令行 (CLI)**：直连 Memcached 文本协议，内置常用快捷命令与历史记录，无需额外安装 `telnet`。
 
 ## 目录结构
 

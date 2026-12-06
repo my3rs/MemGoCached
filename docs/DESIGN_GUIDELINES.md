@@ -135,10 +135,11 @@
 
 ---
 
-## 7. 当前代码库审计与优先整改清单
+## 7. 当前代码库对齐状态
 
-按上述规范审视现有实现，建议优先调整以下 3 处即可显著提升整体的「微软原味」与耐看度：
+按上述规范核对现有实现，核心视图均已完成 Metro 化改造并保持一致：
 
-1. **[data_view.dart](../lib/ui/views/data_view.dart)（高优先级）**：将 `_DetailStatCard` 的四色实心磁贴（`primary` / `secondary` / `primaryDeep` / `slate`）重构为 **白底纯排版元数据条**，仅对「OpenStack 归属」做 `primary` 主色轻强调；同时将详情页顶部的「删除」实心红按钮改为克制的浅灰底红字按钮。
-2. **[slab_view.dart](../lib/ui/views/slab_view.dart)（高优先级）**：顶部 4 张汇总卡片与 `data_view.dart` 存在相同的四色并排问题，建议同步改为统一的纯排版汇总条（仅在 `Evictions > 0` 时让该数值变为 `statusError` 红色）。
-3. **[monitor_view.dart](../lib/ui/views/monitor_view.dart)（中优先级）**：检查 Live Tiles 的配色组合，确保非告警态收束在 `primary` 与 `slate` 之间，避免出现过多无关色相。
+1. **[data_view.dart](../lib/ui/views/data_view.dart)**：详情页元数据已采用白底纯排版元数据条（`_DetailStatItem`），仅对「OpenStack 归属」做 `primary` 主色强调，搭配淡色左竖条教学提示；删除按钮使用克制的 `surfaceElevated` 浅灰底 + `statusError` 红字。
+2. **[slab_view.dart](../lib/ui/views/slab_view.dart)**：顶部 4 张汇总 KPI 磁贴与 `monitor_view.dart` 共用同一套配色语义（`primary` 活跃分区 / `slate` 已用块数 / `secondary` 缓存条目 / 零淘汰 `slate`、发生淘汰切 `statusError`），下方支持柱状图与磁贴卡片/明细表双视图切换。
+3. **[monitor_view.dart](../lib/ui/views/monitor_view.dart)**：Live Tiles 按语义收束配色（命中率健康绿/偏低橙、内存占用、条目青绿、淘汰常态 `slate` / 异常 `statusError`），下方配白底细边框 `fl_chart` 折线图。
+4. **[home_shell.dart](../lib/ui/home_shell.dart) & [cli_view.dart](../lib/ui/views/cli_view.dart)**：主壳层采用 48px 浅灰顶栏 + 大号轻体 Pivot 导航与 3px 主色下划线；CLI 采用扁平快捷命令条与 `codeSurface` 等宽输出区。

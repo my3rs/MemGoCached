@@ -1,6 +1,7 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:metro_ui/metro_ui.dart';
 
-import '../../theme/fluent_app_theme.dart';
+import '../../theme/metro_app_theme.dart';
 
 /// 柔和微光扫动骨架屏容器（用单控制器驱动，包裹 RepaintBoundary 隔离重绘）。
 class ShimmerContainer extends StatefulWidget {
@@ -37,7 +38,7 @@ class _ShimmerContainerState extends State<ShimmerContainer>
       child: AnimatedBuilder(
         animation: _ctrl,
         builder: (context, child) {
-          final opacity = 0.45 + 0.45 * Curves.easeInOut.transform(_ctrl.value);
+          final opacity = 0.35 + 0.50 * Curves.easeInOut.transform(_ctrl.value);
           return Opacity(opacity: opacity, child: child);
         },
         child: widget.child,
@@ -46,28 +47,23 @@ class _ShimmerContainerState extends State<ShimmerContainer>
   }
 }
 
-/// 骨架屏占位条。
+/// Metro 直角骨架屏占位条（0px 圆角）。
 class SkeletonBox extends StatelessWidget {
   const SkeletonBox({
     super.key,
     this.width,
     required this.height,
-    this.radius = 4,
   });
 
   final double? width;
   final double height;
-  final double radius;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(
-        color: FluentAppTheme.borderSubtle,
-        borderRadius: BorderRadius.circular(radius),
-      ),
+      color: MetroAppTheme.surfaceElevated,
     );
   }
 }
@@ -83,12 +79,14 @@ class KeyListSkeleton extends StatelessWidget {
     return ShimmerContainer(
       child: ListView.builder(
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         itemCount: _widths.length,
         itemBuilder: (context, index) {
           final factor = _widths[index];
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            color: MetroAppTheme.surfaceElevated.withValues(alpha: 0.45),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -113,7 +111,7 @@ class KeyListSkeleton extends StatelessWidget {
   }
 }
 
-/// 右侧详情区慢加载骨架屏（用于远程高延迟读取 Key 内容时的视觉承接）。
+/// 右侧详情区慢加载骨架屏（带 Windows 8 标志性五点 MetroProgressBar）。
 class DetailPaneSkeleton extends StatelessWidget {
   const DetailPaneSkeleton({super.key, this.keyName});
 
@@ -122,7 +120,7 @@ class DetailPaneSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -131,43 +129,70 @@ class DetailPaneSkeleton extends StatelessWidget {
               keyName!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: FluentAppTheme.monoStyle(
-                fontSize: 16,
+              style: MetroAppTheme.monoStyle(
+                fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: FluentAppTheme.textSecondary,
+                color: MetroAppTheme.textSecondary,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
           ],
-          const SizedBox(
-            height: 2,
-            child: ProgressBar(),
-          ),
-          const SizedBox(height: 16),
-          const Expanded(
+          const MetroProgressBar(),
+          const SizedBox(height: 18),
+          Expanded(
             child: ShimmerContainer(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      SkeletonBox(width: 92, height: 24),
-                      SizedBox(width: 8),
-                      SkeletonBox(width: 80, height: 24),
-                      SizedBox(width: 8),
-                      SkeletonBox(width: 96, height: 24),
-                    ],
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: const BoxDecoration(
+                      border: Border(
+                        top: BorderSide(color: MetroAppTheme.borderSubtle),
+                        bottom: BorderSide(color: MetroAppTheme.borderSubtle),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SkeletonBox(width: 48, height: 10),
+                            SizedBox(height: 6),
+                            SkeletonBox(width: 72, height: 20),
+                          ],
+                        ),
+                        SizedBox(width: 32),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SkeletonBox(width: 64, height: 10),
+                            SizedBox(height: 6),
+                            SkeletonBox(width: 40, height: 20),
+                          ],
+                        ),
+                        SizedBox(width: 32),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SkeletonBox(width: 64, height: 10),
+                            SizedBox(height: 6),
+                            SkeletonBox(width: 56, height: 20),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: 18),
-                  Expanded(
+                  const SizedBox(height: 18),
+                  const Expanded(
                     child: SkeletonBox(
                       width: double.infinity,
                       height: double.infinity,
-                      radius: 6,
                     ),
                   ),
-                  SizedBox(height: 14),
-                  SkeletonBox(width: double.infinity, height: 64, radius: 6),
+                  const SizedBox(height: 14),
+                  const SkeletonBox(width: double.infinity, height: 64),
                 ],
               ),
             ),
@@ -178,7 +203,7 @@ class DetailPaneSkeleton extends StatelessWidget {
   }
 }
 
-/// 连接状态呼吸指示点：连接中柔和脉冲，在线/离线平滑变色。
+/// 连接状态方块呼吸指示灯（Windows 8 Metro 直角方块风格）。
 class PulseStatusDot extends StatefulWidget {
   const PulseStatusDot({
     super.key,
@@ -202,7 +227,7 @@ class _PulseStatusDotState extends State<PulseStatusDot>
     super.initState();
     _pulseCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 850),
+      duration: const Duration(milliseconds: 800),
     );
     if (widget.connecting) {
       _pulseCtrl.repeat(reverse: true);
@@ -229,10 +254,10 @@ class _PulseStatusDotState extends State<PulseStatusDot>
   @override
   Widget build(BuildContext context) {
     final baseColor = widget.connecting
-        ? FluentAppTheme.accentColor
+        ? MetroAppTheme.primary
         : widget.connected
-            ? FluentAppTheme.statusOnline
-            : FluentAppTheme.textSecondary.withValues(alpha: 0.45);
+            ? MetroAppTheme.statusOnline
+            : MetroAppTheme.textMuted;
 
     return RepaintBoundary(
       child: AnimatedBuilder(
@@ -242,22 +267,11 @@ class _PulseStatusDotState extends State<PulseStatusDot>
               ? Curves.easeInOut.transform(_pulseCtrl.value)
               : 0.0;
           return AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: baseColor.withValues(alpha: widget.connecting ? (0.4 + 0.6 * t) : 1.0),
-              shape: BoxShape.circle,
-              boxShadow: widget.connecting
-                  ? [
-                      BoxShadow(
-                        color: baseColor.withValues(alpha: 0.35 * t),
-                        blurRadius: 6 * t,
-                        spreadRadius: 2 * t,
-                      ),
-                    ]
-                  : null,
+            duration: const Duration(milliseconds: 220),
+            width: 10,
+            height: 10,
+            color: baseColor.withValues(
+              alpha: widget.connecting ? (0.35 + 0.65 * t) : 1.0,
             ),
           );
         },
@@ -299,18 +313,18 @@ class AnimatedMetricValue extends StatelessWidget {
   }
 }
 
-/// 平滑入场过渡（用于页面切换、详情切换、空态切换）。
+/// Windows 8 Metro 横向滑入过渡（经典 WinJS 入场曲线与位移）。
 Widget buildSmoothTransition(Widget child, Animation<double> animation) {
   final curved = CurvedAnimation(
     parent: animation,
-    curve: Curves.easeOutCubic,
+    curve: const Cubic(0.1, 0.9, 0.2, 1.0),
     reverseCurve: Curves.easeInCubic,
   );
   return FadeTransition(
     opacity: curved,
     child: SlideTransition(
       position: Tween<Offset>(
-        begin: const Offset(0, 0.015),
+        begin: const Offset(0.02, 0),
         end: Offset.zero,
       ).animate(curved),
       child: child,

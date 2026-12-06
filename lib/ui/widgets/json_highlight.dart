@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/widgets.dart';
 
-import '../../theme/fluent_app_theme.dart';
+import '../../theme/metro_app_theme.dart';
 
 /// 单次解码与 JSON 格式化结果（避免同一份数据在主线程被重复 jsonDecode）。
 class DecodedValueResult {
@@ -19,15 +19,15 @@ class DecodedValueResult {
   final bool isJson;
 }
 
-/// 轻量级 JSON 语法高亮与异步格式化工具（零外部依赖，适配日间专业工具主题）。
+/// 轻量级 JSON 语法高亮与异步格式化工具（零外部依赖，适配亮色 Metro 代码面板）。
 class JsonHighlighter {
   JsonHighlighter._();
 
-  static const Color _keyColor = Color(0xFF1D4ED8); // 键名：深蓝
-  static const Color _stringColor = Color(0xFF15803D); // 字符串值：深绿
-  static const Color _numberColor = Color(0xFFB45309); // 数字：深琥珀
-  static const Color _keywordColor = Color(0xFF7E22CE); // true/false/null：深紫
-  static const Color _punctColor = Color(0xFF71717A); // 标点与括号：中性灰
+  static const Color _keyColor = Color(0xFF0050EF); // 键名：Metro 钴蓝
+  static const Color _stringColor = Color(0xFF007A00); // 字符串值：Metro 翡翠绿
+  static const Color _numberColor = Color(0xFFC25900); // 数字：Metro 深橙
+  static const Color _keywordColor = Color(0xFF9B0063); // true/false/null：Metro 洋红
+  static const Color _punctColor = Color(0xFF666666); // 标点与括号：中性灰
 
   /// 超过该字符长度时降级为纯色渲染，防止超大 JSON 生成过多 TextSpan 导致排版掉帧。
   static const int maxHighlightLength = 30000;
@@ -124,7 +124,7 @@ class JsonHighlighter {
 
   /// 将格式化后的 JSON 字符串转为带语法高亮的 [TextSpan]。
   static TextSpan buildSpan(String formattedJson) {
-    final baseStyle = FluentAppTheme.monoStyle(height: 1.55);
+    final baseStyle = MetroAppTheme.monoStyle(height: 1.55);
     if (formattedJson.length > maxHighlightLength) {
       return TextSpan(text: formattedJson, style: baseStyle);
     }
@@ -140,7 +140,6 @@ class JsonHighlighter {
       }
 
       if (match.group(1) != null) {
-        // 键名 + 冒号：键名深蓝加粗，冒号中性灰
         final keyToken = match.group(1)!;
         final full = match.group(0)!;
         final colonTail = full.substring(keyToken.length);

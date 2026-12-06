@@ -1,10 +1,11 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:metro_ui/metro_ui.dart';
 
 import '../../core/config/connection_store.dart';
 import '../../state/app_controller.dart';
-import '../../theme/fluent_app_theme.dart';
+import '../../theme/metro_app_theme.dart';
 
-/// 连接管理弹窗（Fluent ContentDialog）：精简为新增、编辑、删除与保存并连接。
+/// 连接管理弹窗（Windows 8 MetroDialog）：新增、编辑、删除与保存并连接。
 class ConnectionManagerDialog extends StatefulWidget {
   const ConnectionManagerDialog({super.key, required this.controller});
 
@@ -74,18 +75,35 @@ class _ConnectionManagerDialogState extends State<ConnectionManagerDialog> {
       builder: (context, _) {
         final list = widget.controller.connections;
         final activeId = widget.controller.activeConnection.id;
-        return ContentDialog(
-          constraints: const BoxConstraints(maxWidth: 680, maxHeight: 440),
+
+        return MetroDialog(
+          maxWidth: 700,
+          backgroundColor: MetroAppTheme.canvas,
+          borderColor: MetroAppTheme.primary,
           title: Row(
             children: [
-              const Text('管理连接'),
+              Container(
+                width: 5,
+                height: 24,
+                color: MetroAppTheme.primary,
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                '管理连接',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w300,
+                  color: MetroAppTheme.textPrimary,
+                ),
+              ),
               const Spacer(),
-              Button(
+              MetroButton(
+                style: MetroAppTheme.compactButtonStyle(),
                 onPressed: _startNew,
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(FluentIcons.add, size: 13),
+                    Icon(Icons.add_sharp, size: 15),
                     SizedBox(width: 6),
                     Text('新增连接'),
                   ],
@@ -94,93 +112,130 @@ class _ConnectionManagerDialogState extends State<ConnectionManagerDialog> {
             ],
           ),
           content: SizedBox(
-            height: 250,
+            height: 270,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // 左侧连接列表
                 SizedBox(
-                  width: 240,
-                  child: ListView.builder(
-                    itemCount: list.length,
-                    itemBuilder: (context, index) {
-                      final item = list[index];
-                      final selected = item.id == _editingId;
-                      final isActive = item.id == activeId;
-                      return ListTile.selectable(
-                        selected: selected,
-                        selectionMode: ListTileSelectionMode.single,
-                        onSelectionChange: (_) => _loadIntoForm(item),
-                        title: Text(
-                          isActive ? '${item.name}（当前）' : item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          item.addr,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: FluentAppTheme.textSecondary,
+                  width: 260,
+                  child: Container(
+                    color: MetroAppTheme.surface,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.all(6),
+                      itemCount: list.length,
+                      itemBuilder: (context, index) {
+                        final item = list[index];
+                        final selected = item.id == _editingId;
+                        final isActive = item.id == activeId;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: MetroListTile(
+                            selected: selected,
+                            onPressed: () => _loadIntoForm(item),
+                            leading: Container(
+                              width: 4,
+                              height: 32,
+                              color: isActive
+                                  ? MetroAppTheme.statusOnline
+                                  : MetroAppTheme.borderStrong,
+                            ),
+                            title: Text(
+                              isActive ? '${item.name}（当前）' : item.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              item.addr,
+                              style: MetroAppTheme.monoStyle(
+                                fontSize: 11,
+                                color: selected
+                                    ? Colors.white.withValues(alpha: 0.85)
+                                    : MetroAppTheme.textSecondary,
+                              ),
+                            ),
+                            trailing: list.length > 1
+                                ? MetroIconButton(
+                                    semanticLabel: '删除连接',
+                                    style: const MetroButtonStyle(
+                                      minimumSize: Size.square(28),
+                                      padding: EdgeInsets.all(4),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.delete_outline_sharp,
+                                      size: 15,
+                                    ),
+                                    onPressed: () async {
+                                      await widget.controller
+                                          .deleteConnection(item.id);
+                                      if (mounted) {
+                                        _loadIntoForm(
+                                          widget.controller.activeConnection,
+                                        );
+                                      }
+                                    },
+                                  )
+                                : null,
                           ),
-                        ),
-                        trailing: list.length > 1
-                            ? IconButton(
-                                icon: const Icon(FluentIcons.delete, size: 14),
-                                onPressed: () async {
-                                  await widget.controller
-                                      .deleteConnection(item.id);
-                                  if (mounted) {
-                                    _loadIntoForm(
-                                      widget.controller.activeConnection,
-                                    );
-                                  }
-                                },
-                              )
-                            : null,
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Divider(direction: Axis.vertical),
-                ),
+                const SizedBox(width: 18),
                 // 右侧编辑表单
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        _editingId == null ? '新增连接' : '编辑连接',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        color: _editingId == null
+                            ? MetroAppTheme.secondary
+                            : MetroAppTheme.primary,
+                        child: Text(
+                          _editingId == null ? '新增连接配置' : '编辑连接配置',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      InfoLabel(
-                        label: '连接名称',
-                        child: TextBox(controller: _nameCtrl),
+                      MetroTextField(
+                        controller: _nameCtrl,
+                        label: const Text('连接名称'),
+                        placeholder: '例如：本机教学实例',
+                        style: MetroAppTheme.compactInputStyle(),
                       ),
                       const SizedBox(height: 14),
                       Row(
                         children: [
                           Expanded(
                             flex: 3,
-                            child: InfoLabel(
-                              label: '服务器地址',
-                              child: TextBox(controller: _hostCtrl),
+                            child: MetroTextField(
+                              controller: _hostCtrl,
+                              label: const Text('服务器地址'),
+                              placeholder: '127.0.0.1',
+                              style: MetroAppTheme.compactInputStyle(mono: true),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             flex: 1,
-                            child: InfoLabel(
-                              label: '端口',
-                              child: TextBox(
-                                controller: _portCtrl,
-                                keyboardType: TextInputType.number,
-                              ),
+                            child: MetroTextField(
+                              controller: _portCtrl,
+                              label: const Text('端口'),
+                              keyboardType: TextInputType.number,
+                              style: MetroAppTheme.compactInputStyle(mono: true),
                             ),
                           ),
                         ],
@@ -192,11 +247,15 @@ class _ConnectionManagerDialogState extends State<ConnectionManagerDialog> {
             ),
           ),
           actions: [
-            Button(
+            MetroButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('取消'),
             ),
-            FilledButton(
+            MetroButton.accent(
+              style: MetroAppTheme.compactButtonStyle(
+                backgroundColor: MetroAppTheme.primary,
+                foregroundColor: Colors.white,
+              ),
               onPressed: _saveAndConnect,
               child: const Text('保存并连接'),
             ),

@@ -1,46 +1,60 @@
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:metro_ui/metro_ui.dart';
 
-import '../../theme/fluent_app_theme.dart';
+import '../../theme/metro_app_theme.dart';
 
-/// 极简只读元信息徽章（Fluent 扁平灰底，用于展示版本/延迟/大小/Flags/CAS 等）。
+/// Windows 8 Metro 风格扁平直角元信息徽章（支持大胆高饱和背景色）。
 class MetaBadge extends StatelessWidget {
   const MetaBadge({
     super.key,
     required this.label,
     this.icon,
     this.mono = false,
+    this.backgroundColor,
+    this.foregroundColor,
   });
 
   final String label;
   final IconData? icon;
   final bool mono;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
 
   @override
   Widget build(BuildContext context) {
+    final bg = backgroundColor ?? MetroAppTheme.surfaceElevated;
+    final fg = foregroundColor ??
+        (backgroundColor != null
+            ? MetroColorScheme.tileForegroundFor(bg)
+            : MetroAppTheme.textPrimary);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: FluentAppTheme.surfaceShell,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: FluentAppTheme.borderSubtle),
+        color: bg,
+        border: backgroundColor == null
+            ? Border.all(color: MetroAppTheme.borderSubtle)
+            : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: FluentAppTheme.textSecondary),
-            const SizedBox(width: 5),
+            Icon(icon, size: 13, color: fg),
+            const SizedBox(width: 6),
           ],
           Text(
             label,
             style: mono
-                ? FluentAppTheme.monoStyle(
+                ? MetroAppTheme.monoStyle(
                     fontSize: 12,
-                    color: FluentAppTheme.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
                   )
-                : const TextStyle(
+                : TextStyle(
                     fontSize: 12,
-                    color: FluentAppTheme.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
                   ),
           ),
         ],

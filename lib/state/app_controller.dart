@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../core/config/connection_store.dart';
 import '../core/memcached/client.dart';
@@ -10,10 +10,10 @@ import '../core/memcached/models.dart';
 
 /// 主侧边栏导航页签。
 enum AppSection {
-  data('数据管理', FluentIcons.database),
-  monitor('实时监控', FluentIcons.line_chart),
-  slabs('内存分配', FluentIcons.bar_chart_vertical),
-  cli('命令控制台', FluentIcons.command_prompt);
+  data('数据管理', Icons.storage_sharp),
+  monitor('实时监控', Icons.show_chart_sharp),
+  slabs('内存分配', Icons.view_quilt_sharp),
+  cli('命令控制台', Icons.terminal_sharp);
 
   const AppSection(this.label, this.icon);
 

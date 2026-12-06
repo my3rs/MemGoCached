@@ -1,12 +1,13 @@
 import 'package:fl_chart/fl_chart.dart';
-import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:metro_ui/metro_ui.dart';
 
 import '../../core/memcached/models.dart';
 import '../../state/app_controller.dart';
-import '../../theme/fluent_app_theme.dart';
+import '../../theme/metro_app_theme.dart';
 import '../widgets/smooth_widgets.dart';
 
-/// 实时监控视图：局部刷新 + 等宽数字平滑插值 + 视口推进折线图（RepaintBoundary 隔离重绘）。
+/// 实时监控视图：Windows 8 Live Tile 彩色动态磁贴墙 + 扁平直角折线图卡片。
 class MonitorView extends StatelessWidget {
   const MonitorView({super.key, required this.controller});
 
@@ -18,48 +19,91 @@ class MonitorView extends StatelessWidget {
       listenable: controller.monitorListenable,
       builder: (context, _) {
         if (!controller.connected) {
-          return const Center(
-            child: Text(
-              '请先连接 Memcached 实例以查看实时监控指标',
-              style: TextStyle(
-                fontSize: 14,
-                color: FluentAppTheme.textSecondary,
-              ),
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  color: MetroAppTheme.primary,
+                  child: const Icon(
+                    Icons.show_chart_sharp,
+                    size: 38,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  '请先连接 Memcached 实例以查看实时监控指标',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: MetroAppTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                MetroButton.accent(
+                  style: MetroAppTheme.compactButtonStyle(
+                    backgroundColor: MetroAppTheme.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: controller.connecting
+                      ? null
+                      : controller.connectActive,
+                  child: Text('连接 ${controller.activeConnection.name}'),
+                ),
+              ],
             ),
           );
         }
 
         final stats = controller.stats ?? const ServerStats();
         final samples = controller.samples;
+        final hitColor = stats.hitRatio >= 70
+            ? MetroAppTheme.statusOnline
+            : MetroAppTheme.statusWarning;
+        final evictColor = stats.evictions > 0
+            ? MetroAppTheme.statusError
+            : MetroAppTheme.slate;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // 极简控制行（页面标题已在顶部 Pivot 呈现）
               Row(
                 children: [
-                  const Text(
-                    '实时性能监控',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: FluentAppTheme.textPrimary,
+                  Text(
+                    '累计读取 ${stats.cmdGet} · 累计写入 ${stats.cmdSet} · 活跃连接 ${stats.currConnections}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: MetroAppTheme.textSecondary,
                     ),
                   ),
                   const Spacer(),
-                  ToggleSwitch(
-                    checked: controller.autoRefresh,
+                  MetroToggleSwitch(
+                    value: controller.autoRefresh,
                     onChanged: controller.setAutoRefresh,
-                    content: const Text('每 2 秒自动采样'),
+                    label: const Text(
+                      '每 2 秒自动采样',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: MetroAppTheme.textPrimary,
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 12),
-                  Button(
+                  const SizedBox(width: 14),
+                  MetroButton.accent(
+                    style: MetroAppTheme.compactButtonStyle(
+                      backgroundColor: MetroAppTheme.primary,
+                      foregroundColor: Colors.white,
+                    ),
                     onPressed: controller.refreshStats,
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(FluentIcons.refresh, size: 14),
+                        Icon(Icons.refresh_sharp, size: 15),
                         SizedBox(width: 6),
                         Text('立即采样'),
                       ],
@@ -67,86 +111,74 @@ class MonitorView extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
-              // 扁平指标带：移除 IntrinsicHeight 避免二次 layout，数字启用平滑滚动与等宽特性
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: FluentAppTheme.surfaceSecondary,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: FluentAppTheme.borderSubtle),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _MetricTile(
-                        label: '缓存命中率',
-                        numericValue: stats.hitRatio,
-                        formatter: (v) => '${v.toStringAsFixed(1)}%',
-                        sub: '命中 ${stats.getHits} / 未命中 ${stats.getMisses}',
-                      ),
+              const SizedBox(height: 20),
+
+              // 4 张核心大号 Metro KPI 磁贴（视觉重心唯一）
+              Row(
+                children: [
+                  Expanded(
+                    child: _HitRatioLiveTile(
+                      stats: stats,
+                      backgroundColor: hitColor,
+                      onPressed: controller.refreshStats,
                     ),
-                    const SizedBox(
-                      height: 58,
-                      child: Divider(direction: Axis.vertical),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _MemoryUsageTile(
+                      stats: stats,
+                      onPressed: controller.refreshStats,
                     ),
-                    Expanded(
-                      child: _MetricTile(
-                        label: '内存使用',
-                        numericValue: stats.memoryUsagePercent,
-                        formatter: (v) => '${v.toStringAsFixed(1)}%',
-                        sub:
-                            '${_formatBytes(stats.bytes)} / ${_formatBytes(stats.limitMaxBytes)}',
-                      ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _KpiMetricTile(
+                      title: '当前缓存条目',
+                      icon: Icons.layers_sharp,
+                      backgroundColor: MetroAppTheme.secondary,
+                      numericValue: stats.currItems.toDouble(),
+                      formatter: (v) => '${v.round()}',
+                      sub:
+                          '累计 ${stats.totalItems} · 连接 ${stats.currConnections}',
+                      onPressed: controller.refreshStats,
                     ),
-                    const SizedBox(
-                      height: 58,
-                      child: Divider(direction: Axis.vertical),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: _KpiMetricTile(
+                      title: '内存淘汰次数',
+                      icon: stats.evictions > 0
+                          ? Icons.warning_amber_sharp
+                          : Icons.verified_user_sharp,
+                      backgroundColor: evictColor,
+                      numericValue: stats.evictions.toDouble(),
+                      formatter: (v) => '${v.round()}',
+                      sub:
+                          '回收 ${stats.reclaimed} · 运行 ${_formatUptime(stats.uptime)}',
+                      onPressed: controller.refreshStats,
                     ),
-                    Expanded(
-                      child: _MetricTile(
-                        label: '当前缓存条目',
-                        numericValue: stats.currItems.toDouble(),
-                        formatter: (v) => '${v.round()}',
-                        sub:
-                            '累计 ${stats.totalItems} · 连接 ${stats.currConnections}',
-                      ),
-                    ),
-                    const SizedBox(
-                      height: 58,
-                      child: Divider(direction: Axis.vertical),
-                    ),
-                    Expanded(
-                      child: _MetricTile(
-                        label: '内存淘汰次数',
-                        numericValue: stats.evictions.toDouble(),
-                        formatter: (v) => '${v.round()}',
-                        sub:
-                            '回收 ${stats.reclaimed} · 运行 ${_formatUptime(stats.uptime)}',
-                        isAlert: stats.evictions > 0,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               const SizedBox(height: 28),
+
+              // 下方：双列极简扁平图表区（无冗余装饰条）
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: _ChartSection(
+                    child: _MetroChartCard(
                       title: '实时读写速率（次/秒）',
-                      legend: Row(
+                      legend: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _LegendDot(
-                            color: FluentAppTheme.accentColor,
+                          _LegendSquare(
+                            color: MetroAppTheme.primary,
                             label: '读取/秒',
                           ),
-                          const SizedBox(width: 14),
-                          const _LegendDot(
-                            color: FluentAppTheme.textSecondary,
+                          SizedBox(width: 14),
+                          _LegendSquare(
+                            color: MetroAppTheme.secondary,
                             label: '写入/秒',
                           ),
                         ],
@@ -154,12 +186,12 @@ class MonitorView extends StatelessWidget {
                       child: _buildQpsChart(samples),
                     ),
                   ),
-                  const SizedBox(width: 28),
+                  const SizedBox(width: 20),
                   Expanded(
-                    child: _ChartSection(
+                    child: _MetroChartCard(
                       title: '缓存命中率趋势 (%)',
-                      legend: _LegendDot(
-                        color: FluentAppTheme.accentColor,
+                      legend: const _LegendSquare(
+                        color: MetroAppTheme.statusOnline,
                         label: '命中率 %',
                       ),
                       child: _buildHitRatioChart(samples),
@@ -179,7 +211,7 @@ class MonitorView extends StatelessWidget {
       return const Center(
         child: Text(
           '等待下一次采样点以绘制读写速率趋势...',
-          style: TextStyle(color: FluentAppTheme.textSecondary),
+          style: TextStyle(color: MetroAppTheme.textSecondary),
         ),
       );
     }
@@ -202,10 +234,44 @@ class MonitorView extends StatelessWidget {
           maxX: samples.last.seq.toDouble(),
           minY: 0,
           maxY: maxY * 1.2,
+          lineTouchData: LineTouchData(
+            enabled: true,
+            touchTooltipData: LineTouchTooltipData(
+              tooltipBorderRadius: BorderRadius.zero,
+              tooltipPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+              tooltipMargin: 8,
+              tooltipBorder: const BorderSide(
+                color: MetroAppTheme.borderStrong,
+                width: 2,
+              ),
+              getTooltipColor: (_) => MetroAppTheme.canvas,
+              fitInsideHorizontally: true,
+              fitInsideVertically: true,
+              getTooltipItems: (touchedSpots) {
+                return touchedSpots.map((spot) {
+                  final isGet = spot.barIndex == 0;
+                  return LineTooltipItem(
+                    '${isGet ? '读取' : '写入'}：${spot.y.toStringAsFixed(1)}/s',
+                    MetroAppTheme.monoStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isGet
+                          ? MetroAppTheme.primary
+                          : MetroAppTheme.secondary,
+                    ),
+                    textAlign: TextAlign.left,
+                  );
+                }).toList();
+              },
+            ),
+          ),
           gridData: FlGridData(
             drawVerticalLine: false,
             getDrawingHorizontalLine: (_) => const FlLine(
-              color: FluentAppTheme.borderSubtle,
+              color: MetroAppTheme.borderSubtle,
               strokeWidth: 1,
             ),
           ),
@@ -220,12 +286,12 @@ class MonitorView extends StatelessWidget {
             leftTitles: AxisTitles(
               sideTitles: SideTitles(
                 showTitles: true,
-                reservedSize: 40,
+                reservedSize: 42,
                 getTitlesWidget: (v, _) => Text(
                   v.toStringAsFixed(0),
                   style: const TextStyle(
                     fontSize: 11,
-                    color: FluentAppTheme.textSecondary,
+                    color: MetroAppTheme.textSecondary,
                   ),
                 ),
               ),
@@ -236,20 +302,20 @@ class MonitorView extends StatelessWidget {
               spots: getSpots,
               isCurved: true,
               preventCurveOverShooting: true,
-              color: FluentAppTheme.accentColor,
-              barWidth: 2.2,
+              color: MetroAppTheme.primary,
+              barWidth: 2.5,
               dotData: const FlDotData(show: false),
               belowBarData: BarAreaData(
                 show: true,
-                color: FluentAppTheme.accentColor.withValues(alpha: 0.12),
+                color: MetroAppTheme.primary.withValues(alpha: 0.14),
               ),
             ),
             LineChartBarData(
               spots: setSpots,
               isCurved: true,
               preventCurveOverShooting: true,
-              color: FluentAppTheme.textSecondary,
-              barWidth: 2,
+              color: MetroAppTheme.secondary,
+              barWidth: 2.2,
               dashArray: [6, 4],
               dotData: const FlDotData(show: false),
             ),
@@ -266,7 +332,7 @@ class MonitorView extends StatelessWidget {
       return const Center(
         child: Text(
           '等待下一次采样点以绘制命中率趋势...',
-          style: TextStyle(color: FluentAppTheme.textSecondary),
+          style: TextStyle(color: MetroAppTheme.textSecondary),
         ),
       );
     }
@@ -282,11 +348,45 @@ class MonitorView extends StatelessWidget {
           maxX: samples.last.seq.toDouble(),
           minY: 0,
           maxY: 100,
+          lineTouchData: LineTouchData(
+            enabled: true,
+            touchTooltipData: LineTouchTooltipData(
+              tooltipBorderRadius: BorderRadius.zero,
+              tooltipPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+              tooltipMargin: 8,
+              tooltipBorder: const BorderSide(
+                color: MetroAppTheme.borderStrong,
+                width: 2,
+              ),
+              getTooltipColor: (_) => MetroAppTheme.canvas,
+              fitInsideHorizontally: true,
+              fitInsideVertically: true,
+              getTooltipItems: (touchedSpots) {
+                return touchedSpots.map((spot) {
+                  final healthy = spot.y >= 70;
+                  return LineTooltipItem(
+                    '命中率：${spot.y.toStringAsFixed(1)}%',
+                    MetroAppTheme.monoStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: healthy
+                          ? MetroAppTheme.statusOnline
+                          : MetroAppTheme.statusWarning,
+                    ),
+                    textAlign: TextAlign.left,
+                  );
+                }).toList();
+              },
+            ),
+          ),
           gridData: FlGridData(
             drawVerticalLine: false,
             horizontalInterval: 25,
             getDrawingHorizontalLine: (_) => const FlLine(
-              color: FluentAppTheme.borderSubtle,
+              color: MetroAppTheme.borderSubtle,
               strokeWidth: 1,
             ),
           ),
@@ -302,12 +402,12 @@ class MonitorView extends StatelessWidget {
               sideTitles: SideTitles(
                 showTitles: true,
                 interval: 25,
-                reservedSize: 40,
+                reservedSize: 42,
                 getTitlesWidget: (v, _) => Text(
                   '${v.toInt()}%',
                   style: const TextStyle(
                     fontSize: 11,
-                    color: FluentAppTheme.textSecondary,
+                    color: MetroAppTheme.textSecondary,
                   ),
                 ),
               ),
@@ -318,12 +418,12 @@ class MonitorView extends StatelessWidget {
               spots: spots,
               isCurved: true,
               preventCurveOverShooting: true,
-              color: FluentAppTheme.accentColor,
-              barWidth: 2.2,
+              color: MetroAppTheme.statusOnline,
+              barWidth: 2.5,
               dotData: const FlDotData(show: false),
               belowBarData: BarAreaData(
                 show: true,
-                color: FluentAppTheme.accentColor.withValues(alpha: 0.12),
+                color: MetroAppTheme.statusOnline.withValues(alpha: 0.14),
               ),
             ),
           ],
@@ -354,65 +454,191 @@ class MonitorView extends StatelessWidget {
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.label,
-    required this.numericValue,
-    required this.formatter,
-    required this.sub,
-    this.isAlert = false,
+/// 缓存命中率 Windows 8 动态磁贴（MetroLiveTile）：轮播大号百分比与命中/未命中明细。
+class _HitRatioLiveTile extends StatelessWidget {
+  const _HitRatioLiveTile({
+    required this.stats,
+    required this.backgroundColor,
+    required this.onPressed,
   });
 
-  final String label;
-  final double numericValue;
-  final String Function(double) formatter;
-  final String sub;
-  final bool isAlert;
+  final ServerStats stats;
+  final Color backgroundColor;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              color: FluentAppTheme.textSecondary,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return MetroLiveTile(
+          width: constraints.maxWidth,
+          height: 148,
+          backgroundColor: backgroundColor,
+          foregroundColor: Colors.white,
+          title: '缓存命中率',
+          subtitle: '命中 ${stats.getHits} / 未命中 ${stats.getMisses}',
+          badge: const Icon(Icons.track_changes_sharp, size: 18),
+          badgePosition: MetroTileBadgePosition.topEnd,
+          interval: const Duration(seconds: 4),
+          transition: MetroLiveTileTransition.slideUp,
+          onPressed: onPressed,
+          frames: [
+            MetroLiveTileFrame(
+              id: 'ratio',
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AnimatedMetricValue(
+                  value: stats.hitRatio,
+                  formatter: (v) => '${v.toStringAsFixed(1)}%',
+                  style: const TextStyle(
+                    fontSize: 40,
+                    fontWeight: FontWeight.w300,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          AnimatedMetricValue(
-            value: numericValue,
-            formatter: formatter,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: isAlert
-                  ? FluentAppTheme.statusError
-                  : FluentAppTheme.textPrimary,
+            MetroLiveTileFrame(
+              id: 'detail',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'HIT  ${stats.getHits}',
+                    style: MetroAppTheme.monoStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'MISS ${stats.getMisses}',
+                    style: MetroAppTheme.monoStyle(
+                      fontSize: 15,
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: FluentAppTheme.textSecondary,
-            ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }
 
-class _ChartSection extends StatelessWidget {
-  const _ChartSection({
+/// 内存使用率磁贴（内置白色 MetroProgressBar）。
+class _MemoryUsageTile extends StatelessWidget {
+  const _MemoryUsageTile({
+    required this.stats,
+    required this.onPressed,
+  });
+
+  final ServerStats stats;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = (stats.memoryUsagePercent / 100.0).clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return MetroTile(
+          width: constraints.maxWidth,
+          height: 148,
+          backgroundColor: MetroAppTheme.primary,
+          foregroundColor: Colors.white,
+          title: '内存使用',
+          subtitle:
+              '${MonitorView._formatBytes(stats.bytes)} / ${MonitorView._formatBytes(stats.limitMaxBytes)}',
+          badge: const Icon(Icons.memory_sharp, size: 18),
+          badgePosition: MetroTileBadgePosition.topEnd,
+          onPressed: onPressed,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedMetricValue(
+                value: stats.memoryUsagePercent,
+                formatter: (v) => '${v.toStringAsFixed(1)}%',
+                style: const TextStyle(
+                  fontSize: 38,
+                  fontWeight: FontWeight.w300,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 8),
+              MetroProgressBar(
+                value: ratio,
+                color: Colors.white,
+                backgroundColor: Colors.white.withValues(alpha: 0.25),
+                height: 5,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 通用高饱和 KPI Metro 磁贴。
+class _KpiMetricTile extends StatelessWidget {
+  const _KpiMetricTile({
+    required this.title,
+    required this.icon,
+    required this.backgroundColor,
+    required this.numericValue,
+    required this.formatter,
+    required this.sub,
+    required this.onPressed,
+  });
+
+  final String title;
+  final IconData icon;
+  final Color backgroundColor;
+  final double numericValue;
+  final String Function(double) formatter;
+  final String sub;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return MetroTile(
+          width: constraints.maxWidth,
+          height: 148,
+          backgroundColor: backgroundColor,
+          foregroundColor: Colors.white,
+          title: title,
+          subtitle: sub,
+          badge: Icon(icon, size: 18),
+          badgePosition: MetroTileBadgePosition.topEnd,
+          onPressed: onPressed,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AnimatedMetricValue(
+              value: numericValue,
+              formatter: formatter,
+              style: const TextStyle(
+                fontSize: 40,
+                fontWeight: FontWeight.w300,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 扁平极简图表容器。
+class _MetroChartCard extends StatelessWidget {
+  const _MetroChartCard({
     required this.title,
     required this.legend,
     required this.child,
@@ -424,32 +650,39 @@ class _ChartSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: FluentAppTheme.textPrimary,
+    return Container(
+      decoration: BoxDecoration(
+        color: MetroAppTheme.surface,
+        border: Border.all(color: MetroAppTheme.borderSubtle),
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: MetroAppTheme.textPrimary,
+                ),
               ),
-            ),
-            const Spacer(),
-            legend,
-          ],
-        ),
-        const SizedBox(height: 14),
-        SizedBox(height: 250, child: child),
-      ],
+              const Spacer(),
+              legend,
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(height: 250, child: child),
+        ],
+      ),
     );
   }
 }
 
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+class _LegendSquare extends StatelessWidget {
+  const _LegendSquare({required this.color, required this.label});
 
   final Color color;
   final String label;
@@ -459,17 +692,13 @@ class _LegendDot extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 9,
-          height: 9,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
+        Container(width: 10, height: 10, color: color),
         const SizedBox(width: 6),
         Text(
           label,
           style: const TextStyle(
             fontSize: 12,
-            color: FluentAppTheme.textSecondary,
+            color: MetroAppTheme.textSecondary,
           ),
         ),
       ],

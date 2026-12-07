@@ -1,0 +1,169 @@
+name: Build Desktop
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Check Flutter version
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $releaseDir = "build\windows\x64\runner\Release"
+          if (-not (Test-Path $releaseDir)) {
+            throw "Release directory not found: $releaseDir"
+          }
+
+          $stageRoot = "dist\staging"
+          $appDir = Join-Path $stageRoot "MemGoCached"
+          if (Test-Path $stageRoot) {
+            Remove-Item $stageRoot -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $appDir -Force | Out-Null
+          Copy-Item -Path "$releaseDir\*" -Destination $appDir -Recurse -Force
+
+          # Bundle MSVC runtime DLLs so the portable ZIP runs on machines without VC++ Redistributable
+          $vcDlls = @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+          foreach ($dll in $vcDlls) {
+            $src = Join-Path "$env:SystemRoot\System32" $dll
+            if (Test-Path $src) {
+              Copy-Item $src -Destination $appDir -Force
+            }
+          }
+
+          $zipPath = "dist\MemGoCached-windows-x64.zip"
+          if (Test-Path $zipPath) {
+            Remove-Item $zipPath -Force
+          }
+          Compress-Archive -Path $appDir -DestinationPath $zipPath -Force
+          Get-Item $zipPath
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MemGoCached-windows-x64
+          path: dist/MemGoCached-windows-x64.zip
+          retention-days: 30
+
+  build-macos:
+    name: Build macOS (aarch64)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          architecture: arm64
+          cache: true
+
+      - name: Check environment
+        run: |
+          uname -m
+          flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build macOS release
+        run: flutter build macos --release
+
+      - name: Package DMG
+        run: |
+          APP_PATH="build/macos/Build/Products/Release/memgocached.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "App bundle not found: $APP_PATH"
+            exit 1
+          fi
+
+          STAGE_DIR="dist/dmg-staging"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          cp -R "$APP_PATH" "$STAGE_DIR/MemGoCached.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+
+          mkdir -p dist
+          DMG_PATH="dist/MemGoCached-macos-aarch64.dmg"
+          rm -f "$DMG_PATH"
+          hdiutil create \
+            -volname "MemGoCached" \
+            -srcfolder "$STAGE_DIR" \
+            -ov \
+            -format UDZO \
+            "$DMG_PATH"
+          ls -lh "$DMG_PATH"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MemGoCached-macos-aarch64
+          path: dist/MemGoCached-macos-aarch64.dmg
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/MemGoCached-windows-x64.zip
+            dist/MemGoCached-macos-aarch64.dmg
+          generate_release_notes: true
